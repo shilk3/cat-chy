@@ -17,7 +17,7 @@ export interface InputHandlers {
   onPause: () => void;
 }
 
-export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHandlers) {
+export function bindInput(stickArea: HTMLElement, dpad: HTMLElement, h: InputHandlers) {
   // Every held source (a key, a d-pad button, a finger) in press order; the
   // most recent one wins, and releasing it falls back to the one before.
   // A quick press moves one space; holding it past HOLD_MS means run.
@@ -61,57 +61,72 @@ export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHan
   });
   window.addEventListener('blur', releaseAll);
 
-  // Swipe: 24px of travel makes a swipe; changing direction mid-drag makes
-  // another, so a finger can steer without lifting. A swipe is one step. It becomes a run only
-  // when the finger comes to rest on the screen afterwards: a quick swipe is
-  // still moving when it lifts, however long the finger was down.
-  const SWIPE_THRESHOLD = 24;
-  const STILL_PX = 6; // jitter allowed while "resting"
-  const STILL_MS = 160; // resting this long after a swipe means run
-  let sx = 0;
-  let sy = 0;
-  let lastX = 0;
-  let lastY = 0;
-  let active = false;
-  let swipeDir: Dir | null = null;
-  let stillTimer: ReturnType<typeof setTimeout> | undefined;
-  const armRun = () => {
-    clearTimeout(stillTimer);
-    stillTimer = setTimeout(() => {
-      if (active && swipeDir !== null) h.onRun(swipeDir);
-    }, STILL_MS);
+  // Thumb stick: it appears wherever a finger (or mouse button) goes down,
+  // and that spot is its centre until the finger lifts. Pushing it works like
+  // holding a key: a quick flick is one step, holding it runs. Sliding round
+  // to another direction turns; easing back to the centre lets go.
+  const DEAD_ZONE = 16; // px from the centre before the stick counts as pushed
+  const RELEASE_ZONE = 10; // back inside this, it counts as let go
+  const MAX_REACH = 48; // how far the knob travels on screen
+  const SWITCH_RATIO = 1.3; // the other axis must lead by this much to turn, so diagonals don't flicker
+  const stick = document.createElement('div');
+  stick.className = 'stick';
+  stick.innerHTML = '<div class="knob"></div>';
+  stickArea.appendChild(stick);
+  const knob = stick.firstElementChild as HTMLElement;
+  let pointer: number | null = null;
+  let cx = 0;
+  let cy = 0;
+  let stickDir: Dir | null = null;
+
+  const placeStick = (dx: number, dy: number) => {
+    const len = Math.hypot(dx, dy);
+    const k = len > MAX_REACH ? MAX_REACH / len : 1;
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
   };
-  swipeArea.addEventListener('pointerdown', (e) => {
-    active = true;
-    swipeDir = null;
-    sx = lastX = e.clientX;
-    sy = lastY = e.clientY;
+  stickArea.addEventListener('pointerdown', (e) => {
+    if (pointer !== null || (e.target as HTMLElement).closest('#overlay')) return;
+    pointer = e.pointerId;
+    stickArea.setPointerCapture?.(e.pointerId);
+    const r = stickArea.getBoundingClientRect();
+    cx = e.clientX;
+    cy = e.clientY;
+    stick.style.left = `${cx - r.left}px`;
+    stick.style.top = `${cy - r.top}px`;
+    placeStick(0, 0);
+    stick.classList.add('on');
   });
-  swipeArea.addEventListener('pointermove', (e) => {
-    if (!active) return;
-    if (Math.hypot(e.clientX - lastX, e.clientY - lastY) > STILL_PX) {
-      lastX = e.clientX;
-      lastY = e.clientY;
-      if (swipeDir !== null) armRun(); // still moving: restart the rest timer
+  stickArea.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pointer) return;
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    placeStick(dx, dy);
+    const len = Math.hypot(dx, dy);
+    if (len < (stickDir === null ? DEAD_ZONE : RELEASE_ZONE)) {
+      if (stickDir !== null) {
+        stickDir = null;
+        release('stick');
+      }
+      return;
     }
-    const dx = e.clientX - sx;
-    const dy = e.clientY - sy;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_THRESHOLD) return;
-    const d: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
-    sx = e.clientX;
-    sy = e.clientY;
-    if (d === swipeDir) return; // the same swipe carrying on, not a new one
-    swipeDir = d;
-    h.onDir(d); // one step (no hold: holding a swipe means resting, above)
-    armRun();
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    const horizontal = stickDir === null ? ax > ay
+      : stickDir === 1 || stickDir === 3 ? ay < ax * SWITCH_RATIO : ax > ay * SWITCH_RATIO;
+    const d: Dir = horizontal ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+    if (d === stickDir) return;
+    stickDir = d;
+    press('stick', d);
   });
-  const end = () => {
-    active = false;
-    swipeDir = null;
-    clearTimeout(stillTimer);
+  const end = (e: PointerEvent) => {
+    if (e.pointerId !== pointer) return;
+    pointer = null;
+    stickDir = null;
+    release('stick');
+    stick.classList.remove('on');
   };
-  swipeArea.addEventListener('pointerup', end);
-  swipeArea.addEventListener('pointercancel', end);
+  stickArea.addEventListener('pointerup', end);
+  stickArea.addEventListener('pointercancel', end);
 
   dpad.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach((btn) => {
     const src = `pad${btn.dataset.dir}`;

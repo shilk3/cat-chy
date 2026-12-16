@@ -15,7 +15,7 @@ npm test
 npm run build    # static site in dist/
 ```
 
-Controls: arrow keys or WASD, swipe on the maze, or the on-screen pad on touch
+Controls: arrow keys or WASD, a thumb stick (touch anywhere on the maze), or the on-screen pad on touch
 devices. P or Esc pauses. The game fills the browser window; on wide screens the maze is
 drawn sideways to fill the window (same maze, so daily mazes match everywhere).
 
@@ -35,7 +35,7 @@ The site will be at `https://<user>.github.io/cat-chy/`.
   - **Ambusher** (blue) cuts you off where you're heading
 - **Mouse holes**: gaps in some walls that only the mouse fits through. Steer into one like an open passage; cats have to go the long way round
 - Cheese for points, and **catnip** that makes the cats dizzy and harmless for 5 seconds
-- **Movement**: a quick tap or swipe moves one space; swipe-and-hold (or hold a key or pad button) and the mouse runs until it hits a wall. While running, a swipe in a new direction takes that turn at the next opening
+- **Movement**: put a finger down anywhere on the maze and a thumb stick appears centred there; lift it and the next touch re-centres it. A quick flick of the stick (or tap of a key or pad button) moves one space; hold it and the mouse runs until it hits a wall. While running, push the stick a new way to take that turn at the next opening
 - **Mouse holes** can be switched off in settings (the Daily Maze always has them)
 - Settings: cat count, cat speed (five levels from *Slowest* to *Fastest*; *Normal*, the middle, is the default and kid-friendly), maze size (plus **Fit screen** on computers, which shapes the maze to your window), and fog of war: *Off*, *Spotlight* (the default: a circle of view around the mouse) or *Classic* (the maze is hidden and only spaces you've walked through are revealed, with their walls); mouse holes on or off; and separate toggles to hide cheese, catnip and cats until they are within one square of the mouse
 - **Daily Maze**: one maze, the same for everyone that day, with unlimited retries (getting caught sends you back to the start while the clock keeps running). Finish to put a nickname on today's online **fastest** and **most points** leaderboards (one save goes on both)
@@ -49,7 +49,7 @@ The site will be at `https://<user>.github.io/cat-chy/`.
 | `src/maze.ts` | Maze generation and BFS distances |
 | `src/game.ts` | Game state, movement, cat AI, rules |
 | `src/render.ts` | Canvas drawing (all shapes, no image assets) |
-| `src/input.ts` | Keyboard, swipe, d-pad |
+| `src/input.ts` | Keyboard, thumb stick, d-pad |
 | `src/main.ts` | Menus, HUD, game loop |
 | `docs/originality-and-store-safety.md` | How we stay clear of IP and App Store problems |
 

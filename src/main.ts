@@ -92,7 +92,7 @@ function showMenu() {
       <span><i style="background:${CAT_COLORS.ambusher}"></i>Ambusher</span>
       <span><i style="background:#7bd389"></i>Catnip</span>
     </div>
-    <p style="margin-top:14px;font-size:13px">Best: ${loadBest()} · Tap or swipe to step, hold to run</p>
+    <p style="margin-top:14px;font-size:13px">Best: ${loadBest()} · ${isComputer ? 'Arrow keys' : 'Touch anywhere for a thumb stick'}: flick to step, hold to run</p>
   `);
 }
 
