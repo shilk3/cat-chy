@@ -1,6 +1,7 @@
 import './style.css';
 import type { Dir } from './maze';
-import { CAT_COLORS, type Game, hold, newGame, run, steer, update } from './game';
+import { CAT_COLORS, type Game, dailyKey, hold, newGame, run, steer, update } from './game';
+import { type Entry, escapeHtml, fetchTop, formatTime, loadName, saveName, submitTime } from './leaderboard';
 import { bindInput } from './input';
 import { render, shouldTranspose } from './render';
 import { type Settings, loadBest, loadSettings, saveBest, saveSettings } from './settings';
@@ -12,6 +13,8 @@ const overlay = document.getElementById('overlay')!;
 const hudLevel = document.getElementById('hud-level')!;
 const hudLives = document.getElementById('hud-lives')!;
 const hudScore = document.getElementById('hud-score')!;
+const hudLivesLabel = document.getElementById('hud-lives-label')!;
+const hudScoreLabel = document.getElementById('hud-score-label')!;
 
 let settings: Settings = loadSettings();
 /** Mouse or trackpad, as opposed to a touch screen. */
@@ -64,6 +67,7 @@ function showMenu() {
     <p>Get the mouse to the flag. Mouse holes let you pop through walls, but cats can't follow.</p>
     <button class="btn" data-act="play">Play</button>
     <button class="btn secondary" data-act="daily">Daily Maze</button>
+    <button class="btn secondary" data-act="board">Daily leaderboard</button>
     <div class="settings">
       ${seg('Cats', 'cats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']])}
       ${seg('Cat speed', 'speed', [
@@ -74,6 +78,7 @@ function showMenu() {
         ...(isComputer ? [['fit', 'Fit screen'] as [string, string]] : []),
       ])}
       ${seg('Fog of war', 'fog', [['off', 'Off'], ['spotlight', 'Spotlight'], ['classic', 'Classic']])}
+      ${seg('Mouse holes', 'holes', [[true, 'On'], [false, 'Off']])}
     </div>
     <div class="legend">
       <span><i style="background:${CAT_COLORS.chaser}"></i>Chaser</span>
@@ -86,7 +91,7 @@ function showMenu() {
 }
 
 function showPause() {
-  if (!game || game.phase === 'gameOver') return;
+  if (!game || game.phase === 'gameOver' || game.phase === 'finished') return;
   paused = true;
   showOverlay(`
     <h2>Paused</h2>
@@ -136,11 +141,12 @@ overlay.addEventListener('click', (e) => {
     case 'daily': start(true); break;
     case 'resume': paused = false; hideOverlay(); break;
     case 'menu': game = null; showMenu(); break;
+    case 'board': showLeaderboard(); break;
   }
 });
 
 document.getElementById('pause-btn')!.addEventListener('click', () => {
-  if (paused && game && game.phase !== 'gameOver') { paused = false; hideOverlay(); } else showPause();
+  if (paused && game && !['gameOver', 'finished'].includes(game.phase)) { paused = false; hideOverlay(); } else showPause();
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -154,19 +160,118 @@ bindInput(stage, document.getElementById('dpad')!, {
   onDir: (d) => { if (game && !paused) steer(game, toBoard(d)); },
   onHold: (d) => { if (game) hold(game, d === null ? null : toBoard(d)); },
   onRun: (d) => { if (game && !paused) run(game, toBoard(d)); },
-  onPause: () => (paused ? game && game.phase !== 'gameOver' && (paused = false, hideOverlay()) : showPause()),
+  onPause: () => (paused ? game && !['gameOver', 'finished'].includes(game.phase) && (paused = false, hideOverlay()) : showPause()),
 });
 
 function handleEvents(g: Game) {
   for (const ev of g.events) {
     if (ev === 'caught' && 'vibrate' in navigator) navigator.vibrate?.(120);
     if (ev === 'gameOver') showGameOver(g);
+    if (ev === 'dailyDone') setTimeout(() => showDailyDone(g), 900);
   }
   g.events.length = 0;
 }
 
+// ---- Daily Maze leaderboard ----
+
+function boardHtml(list: Entry[] | null, me?: string) {
+  if (!list) return '<ol class="board"><li class="empty">Loading…</li></ol>';
+  if (!list.length) return '<ol class="board"><li class="empty">No times yet today. Be the first!</li></ol>';
+  return `<ol class="board">${list
+    .map((e, i) => `<li class="${me && e.name.toLowerCase() === me.toLowerCase() ? 'me' : ''}">
+      <span class="pos">${i + 1}</span><span class="who">${escapeHtml(e.name)}</span><span>${formatTime(e.ms)}</span></li>`)
+    .join('')}</ol>`;
+}
+
+async function loadBoardInto(day: string, me?: string) {
+  const slot = overlay.querySelector('#board-slot');
+  if (!slot) return;
+  try {
+    const list = await fetchTop(day);
+    const now = overlay.querySelector('#board-slot');
+    if (now) now.innerHTML = boardHtml(list, me);
+  } catch {
+    const now = overlay.querySelector('#board-slot');
+    if (now) now.innerHTML = '<p class="msg">Couldn\u2019t load the leaderboard. Check your connection.</p>';
+  }
+}
+
+function showLeaderboard() {
+  paused = true;
+  const day = dailyKey();
+  showOverlay(`
+    <h2>Daily leaderboard</h2>
+    <p>Fastest escapes from today\u2019s maze.</p>
+    <div id="board-slot">${boardHtml(null)}</div>
+    <button class="btn" data-act="daily">Play the Daily Maze</button>
+    <button class="btn secondary" data-act="menu">Back</button>
+  `);
+  loadBoardInto(day);
+}
+
+let finished: { day: string; ms: number } | null = null;
+
+function showDailyDone(g: Game) {
+  paused = true;
+  finished = { day: g.dailyKey!, ms: Math.round(g.levelTime * 1000) };
+  showOverlay(`
+    <h2>You escaped!</h2>
+    <div class="big-score">${formatTime(finished.ms)}</div>
+    <form class="name-form" id="name-form" autocomplete="off">
+      <input id="player-name" maxlength="12" placeholder="Nickname" value="${escapeHtml(loadName())}"
+        aria-label="Nickname for the leaderboard" enterkeyhint="send" />
+      <button class="btn" type="submit">Save</button>
+    </form>
+    <p class="hint">Use a nickname, not your real name.</p>
+    <p class="msg" id="save-msg"></p>
+    <div id="board-slot">${boardHtml(null)}</div>
+    <button class="btn" data-act="daily">Try again</button>
+    <button class="btn secondary" data-act="menu">Menu</button>
+  `);
+  loadBoardInto(finished.day);
+}
+
+overlay.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!finished) return;
+  const input = overlay.querySelector<HTMLInputElement>('#player-name')!;
+  const msg = overlay.querySelector('#save-msg')!;
+  const name = input.value.trim().replace(/\s+/g, ' ');
+  if (!name) {
+    msg.textContent = 'Type a nickname first.';
+    return;
+  }
+  const form = overlay.querySelector<HTMLFormElement>('#name-form')!;
+  form.querySelectorAll('input,button').forEach((el) => ((el as HTMLInputElement).disabled = true));
+  msg.textContent = 'Saving…';
+  const res = await submitTime(finished.day, name, finished.ms);
+  if (!res.ok) {
+    msg.textContent = res.message;
+    form.querySelectorAll('input,button').forEach((el) => ((el as HTMLInputElement).disabled = false));
+    return;
+  }
+  saveName(name);
+  form.remove();
+  overlay.querySelector('.hint')?.remove();
+  msg.textContent = res.rank ? `Saved! You're #${res.rank} today.` : 'Saved!';
+  (msg as HTMLElement).style.color = 'var(--accent2)';
+  const slot = overlay.querySelector('#board-slot');
+  if (slot) slot.innerHTML = boardHtml(res.top, name);
+  finished = null;
+});
+
 function updateHud(g: Game | null) {
   hudLevel.textContent = String(g?.level ?? 1);
+  if (g?.daily) {
+    // The Daily Maze is timed, with unlimited retries.
+    hudLivesLabel.textContent = 'Lives';
+    hudLives.textContent = '∞';
+    hudScoreLabel.textContent = 'Time';
+    hudScore.textContent = formatTime(g.levelTime * 1000);
+    return;
+  }
+  hudLivesLabel.textContent = 'Lives';
+  hudScoreLabel.textContent = 'Score';
   hudLives.textContent = '♥'.repeat(Math.max(0, g?.lives ?? 3));
   hudScore.textContent = String(g?.score ?? 0);
 }

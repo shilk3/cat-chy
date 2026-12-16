@@ -46,7 +46,9 @@ export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHan
     h.onHold(null);
   };
 
+  const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
   window.addEventListener('keydown', (e) => {
+    if (typing(e)) return; // e.g. entering a leaderboard name
     if (e.code in KEYS) {
       e.preventDefault();
       if (!e.repeat) press(e.code, KEYS[e.code]);

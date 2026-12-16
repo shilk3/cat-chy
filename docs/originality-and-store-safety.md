@@ -66,3 +66,17 @@ that show real gameplay.
 - A web build on our own domain is low risk. Same IP rules apply.
 - If we add analytics or ads to the web build, add a cookie/consent notice and update
   the privacy policy.
+
+## 6. The online leaderboard (added)
+
+The Daily Maze leaderboard stores **nicknames and times** in Neon. Because kids
+may use it:
+
+- The name box says "Use a nickname, not your real name", and only letters,
+  numbers and spaces (12 max) are accepted, with a rude-word filter.
+- No accounts, emails or IP addresses are stored (only a salted hash, for spam limits).
+- Check it now and then and delete anything unsuitable (see README).
+- Before an App Store release: publish a privacy policy that mentions the
+  leaderboard, and either keep this setup with a **Report** button and moderation,
+  or switch to Game Center leaderboards (Apple handles names and moderation).
+  Apps aimed at children under 13 also have extra rules (COPPA, Kids category).

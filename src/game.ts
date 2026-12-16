@@ -33,13 +33,16 @@ export interface Cat extends Mover {
   releaseAt: number; // seconds after round start
 }
 
-export type Phase = 'ready' | 'playing' | 'caught' | 'levelClear' | 'gameOver';
+/** finished: the Daily Maze was cleared (it's a single maze). */
+export type Phase = 'ready' | 'playing' | 'caught' | 'levelClear' | 'gameOver' | 'finished';
 
 export interface Game {
   settings: Settings;
   /** Window size in CSS pixels, for 'fit' mazes. */
   fit?: { w: number; h: number };
   daily: boolean;
+  /** The Daily Maze's date, YYYY-MM-DD (local), or null for a regular game. */
+  dailyKey: string | null;
   baseSeed: number;
   rng: Rng;
   level: number;
@@ -94,23 +97,33 @@ function stop(m: Mover) {
   m.t = 0;
 }
 
-export function todaySeed(): number {
-  const d = new Date();
-  return hashString(`catchy-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`);
+/** Today's Daily Maze key in the player's own time zone, e.g. 2026-12-16. */
+export function dailyKey(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export function newGame(settings: Settings, daily = false, fit?: { w: number; h: number }): Game {
-  const baseSeed = daily ? todaySeed() : (Math.random() * 2 ** 32) >>> 0;
+export function dailySeed(key: string): number {
+  return hashString(`catchy-${key}`);
+}
+
+/** Settings every Daily Maze uses, so everyone plays the same maze. */
+const DAILY: Omit<Settings, 'fog'> = { cats: 2, speed: 'normal', size: 'medium', holes: true };
+
+export function newGame(
+  settings: Settings, daily = false, fit?: { w: number; h: number }, day: string = dailyKey(),
+): Game {
+  const baseSeed = daily ? dailySeed(day) : (Math.random() * 2 ** 32) >>> 0;
   const g = {
-    settings, daily, fit, baseSeed, level: 1, lives: 3, score: 0, events: [],
+    settings, daily, dailyKey: daily ? day : null, fit, baseSeed, level: 1, lives: 3, score: 0, events: [],
   } as unknown as Game;
   startLevel(g);
   return g;
 }
 
 export function startLevel(g: Game) {
-  // Daily runs use fixed settings so everyone plays the same mazes.
-  const s = g.daily ? { cats: 2, speed: 'normal' as const, size: 'medium' as const, fog: g.settings.fog } : g.settings;
+  // Daily runs use fixed settings so everyone plays the same maze.
+  const s: Settings = g.daily ? { ...DAILY, fog: g.settings.fog } : g.settings;
   g.rng = mulberry32(g.baseSeed + g.level * 7919);
   const [cols, rows] =
     s.size !== 'fit' ? MAZE_SIZES[s.size] : g.fit ? fitMazeSize(g.fit.w, g.fit.h) : MAZE_SIZES.large;
@@ -127,7 +140,8 @@ export function startLevel(g: Game) {
   const fromStart = distanceMap(g.maze, 0, 0);
   const maxD = Math.max(...fromStart);
   const exitIdx = idx(g.maze, g.exit.x, g.exit.y);
-  g.mouseHoles = placeMouseHoles(g);
+  g.mouseHoles = placeMouseHoles(g); // always placed, so the rest of the layout stays the same
+  if (!s.holes) g.mouseHoles.fill(0);
 
   // Cats spawn far from the mouse.
   const far: number[] = [];
@@ -267,7 +281,12 @@ function mouseArrive(g: Game) {
     g.score += 100 + timeBonus;
     stop(m);
     g.events.push('exit');
-    setPhase(g, 'levelClear');
+    if (g.daily) {
+      setPhase(g, 'finished');
+      g.events.push('dailyDone');
+    } else {
+      setPhase(g, 'levelClear');
+    }
     return;
   }
   if (g.queued !== null && mouseCanMove(g, m.x, m.y, g.queued)) {
@@ -396,7 +415,7 @@ export function update(g: Game, dt: number) {
       return;
     case 'caught':
       if (g.phaseTime >= 1.2) {
-        g.lives--;
+        if (!g.daily) g.lives--; // the Daily Maze has unlimited retries
         if (g.lives <= 0) {
           setPhase(g, 'gameOver');
           g.events.push('gameOver');
@@ -413,6 +432,7 @@ export function update(g: Game, dt: number) {
       }
       return;
     case 'gameOver':
+    case 'finished':
       return;
     case 'playing':
       break;
@@ -444,4 +464,31 @@ export function update(g: Game, dt: number) {
       return;
     }
   }
+}
+
+/**
+ * The fastest a Daily Maze could possibly be cleared: the shortest mouse path
+ * (mouse holes included) from start to flag at full speed. The leaderboard
+ * server uses this to reject impossible times.
+ */
+export function minDailyMs(day: string): number {
+  const g = newGame({ ...DAILY, fog: 'off' }, true, undefined, day);
+  const { cols, rows } = g.maze;
+  const dist = new Int16Array(cols * rows).fill(-1);
+  const queue = [0];
+  dist[0] = 0;
+  while (queue.length) {
+    const c = queue.shift()!;
+    const x = c % cols;
+    const y = (c - x) / cols;
+    for (const d of ALL_DIRS) {
+      if (!mouseCanMove(g, x, y, d)) continue;
+      const n = idx(g.maze, x + DX[d], y + DY[d]);
+      if (dist[n] === -1) {
+        dist[n] = dist[c] + 1;
+        queue.push(n);
+      }
+    }
+  }
+  return Math.floor((dist[idx(g.maze, g.exit.x, g.exit.y)] / MOUSE_SPEED) * 1000);
 }

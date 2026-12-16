@@ -14,9 +14,11 @@ export interface Settings {
   speed: Speed;
   size: Size;
   fog: Fog;
+  /** Mouse holes: gaps in walls only the mouse fits through. */
+  holes: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'off' };
+export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'off', holes: true };
 
 export const MAZE_SIZES: Record<Exclude<Size, 'fit'>, [number, number]> = {
   small: [9, 13],

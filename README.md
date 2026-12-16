@@ -36,8 +36,9 @@ The site will be at `https://<user>.github.io/cat-chy/`.
 - **Mouse holes**: gaps in some walls that only the mouse fits through. Steer into one like an open passage; cats have to go the long way round
 - Cheese for points, and **catnip** that makes the cats dizzy and harmless for 5 seconds
 - **Movement**: a quick tap or swipe moves one space; swipe-and-hold (or hold a key or pad button) and the mouse runs until it hits a wall. While running, a swipe in a new direction takes that turn at the next opening
+- **Mouse holes** can be switched off in settings (the Daily Maze always has them)
 - Settings: cat count, cat speed (five levels from *Slowest* to *Fastest*; *Normal*, the middle, is the default and kid-friendly), maze size (plus **Fit screen** on computers, which shapes the maze to your window), and fog of war: *Spotlight* (a circle of view around the mouse) or *Classic* (the maze is hidden and only spaces you've walked through are revealed, with their walls)
-- **Daily Maze**: the same seeded mazes for everyone that day
+- **Daily Maze**: one maze, the same for everyone that day, with unlimited retries (getting caught sends you back to the start while the clock keeps running). Finish to put a nickname on the online **fastest-time leaderboard**
 - Levels get harder over time (more cats, slightly faster), with 3 lives and a saved best score
 
 ## Layout
@@ -50,3 +51,25 @@ The site will be at `https://<user>.github.io/cat-chy/`.
 | `src/input.ts` | Keyboard, swipe, d-pad |
 | `src/main.ts` | Menus, HUD, game loop |
 | `docs/originality-and-store-safety.md` | How we stay clear of IP and App Store problems |
+
+## Daily leaderboard (Neon)
+
+The leaderboard is a small Neon Function (`server/leaderboard/`) in the Neon
+project **cat-chy**, storing times in the `daily_times` table. It:
+
+- accepts times only from the GitHub Pages site (and localhost for testing),
+- checks nicknames against a kid-friendly filter (`server/leaderboard/names.ts`),
+- rejects impossible times by rebuilding that day's maze with the game's own
+  code and computing the fastest possible route,
+- limits each device to 30 submissions a day (stored as a salted hash, never
+  the IP address itself).
+
+Build the function bundle with `npm run build:server`, then deploy
+`server/dist/leaderboard.zip` to the `leaderboard` function on the project's
+`main` branch. Its URL is in `src/leaderboard.ts`.
+
+Removing an entry (Neon console, SQL editor):
+
+```sql
+DELETE FROM daily_times WHERE name = 'Bad Name';
+```

@@ -95,7 +95,23 @@ html, body {
 .seg button.on { background: var(--text); color: var(--bg); font-weight: 700; }
 .legend { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 14px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
-.big-score { font-size: 48px; font-weight: 800; margin: 4px 0; }
+.big-score { font-size: 48px; font-weight: 800; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.board { list-style: none; padding: 0; margin: 12px 0; text-align: left; font-variant-numeric: tabular-nums; }
+.board li { display: flex; gap: 10px; padding: 8px 12px; border-radius: 10px; }
+.board li:nth-child(odd) { background: var(--panel); }
+.board li.me { outline: 2px solid var(--accent); }
+.board .pos { width: 1.6em; color: var(--muted); }
+.board .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board .empty { color: var(--muted); justify-content: center; }
+.name-form { display: flex; gap: 8px; margin-top: 8px; }
+.name-form input {
+  flex: 1; min-width: 0; font-size: 18px; padding: 12px; border-radius: 12px;
+  border: 2px solid var(--panel); background: #0f0b16; color: var(--text);
+}
+.name-form input:focus { outline: none; border-color: var(--accent); }
+.name-form .btn { width: auto; margin: 0; padding: 12px 18px; }
+.hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.msg { font-size: 14px; color: #ff9fb5; min-height: 1.2em; margin: 8px 0 0; }
 
 #dpad {
   display: none;

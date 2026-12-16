@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Game, hold, mouseCanMove, mover, newGame, run as startRun, steer, update } from './game';
+import { type Game, hold, minDailyMs, mouseCanMove, mover, newGame, run as startRun, steer, update } from './game';
 import { type Dir, DX, DY, canMove, distanceMap, idx } from './maze';
 import { DEFAULT_SETTINGS, fitMazeSize } from './settings';
 
@@ -158,5 +158,42 @@ describe('classic fog', () => {
     for (let i = 0; i < 60; i++) update(g, 1 / 60);
     expect(g.seen.reduce((n, v) => n + v, 0)).toBe(2);
     expect(g.seen[idx(g.maze, DX[d], DY[d])]).toBe(1);
+  });
+});
+
+describe('daily maze', () => {
+  it('is one maze with unlimited retries and a fixed layout per day', () => {
+    const g = newGame({ ...DEFAULT_SETTINGS, holes: false, cats: 4 }, true, undefined, '2026-12-16');
+    const h = newGame(DEFAULT_SETTINGS, true, undefined, '2026-12-16');
+    expect(g.mouseHoles).toEqual(h.mouseHoles); // daily ignores the holes switch
+    expect(g.cats.length).toBe(h.cats.length);
+    expect(newGame(DEFAULT_SETTINGS, true, undefined, '2026-12-17').maze.walls).not.toEqual(h.maze.walls);
+    // Caught many times: never game over.
+    g.phase = 'caught';
+    for (let i = 0; i < 10; i++) { g.phase = 'caught'; g.phaseTime = 0; update(g, 1.3); }
+    expect(g.phase).not.toBe('gameOver');
+  });
+
+  it('finishes when the mouse reaches the flag', () => {
+    const g = newGame(DEFAULT_SETTINGS, true, undefined, '2026-12-16');
+    g.cats = [];
+    g.phase = 'playing';
+    g.mouse = mover(g.exit.x, g.exit.y - 1, 5);
+    g.mouseHoles.fill(255);
+    steer(g, 2);
+    for (let i = 0; i < 30; i++) update(g, 1 / 60);
+    expect(g.phase).toBe('finished');
+    expect(g.events).toContain('dailyDone');
+  });
+
+  it('gives a sensible minimum time for the leaderboard check', () => {
+    const ms = minDailyMs('2026-12-16');
+    expect(ms).toBeGreaterThan(2000); // at least 10 steps at 5 cells/s
+    expect(ms).toBeLessThan(60000);
+  });
+
+  it('honours the mouse holes switch in regular games', () => {
+    const off = newGame({ ...DEFAULT_SETTINGS, holes: false });
+    expect(off.mouseHoles.every((b) => b === 0)).toBe(true);
   });
 });

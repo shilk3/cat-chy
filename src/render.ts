@@ -160,7 +160,7 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
   const banner =
     g.phase === 'ready' ? (g.levelTime === 0 ? `Level ${g.level}` : 'Ready…') :
     g.phase === 'caught' ? 'Caught!' :
-    g.phase === 'levelClear' ? 'Escaped!' : null;
+    g.phase === 'levelClear' || (g.phase === 'finished' && g.phaseTime < 0.9) ? 'Escaped!' : null;
   if (banner) {
     ctx.font = `700 ${Math.round(Math.min(w, h) * 0.09)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
