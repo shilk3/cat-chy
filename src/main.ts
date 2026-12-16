@@ -56,11 +56,15 @@ function showOverlay(html: string) {
   overlay.classList.remove('hidden');
   overlay.scrollTop = 0;
   document.getElementById('app')!.classList.add('menu-open');
+  // On a computer, the main button is ready for Enter or Space.
+  if (isComputer) overlay.querySelector<HTMLElement>('.btn[data-act]')?.focus({ preventScroll: true });
 }
 
 function hideOverlay() {
   overlay.classList.add('hidden');
   document.getElementById('app')!.classList.remove('menu-open');
+  // Don't leave the clicked menu button focused behind the game, where key presses could reach it.
+  (document.activeElement as HTMLElement | null)?.blur?.();
 }
 
 function showMenu() {

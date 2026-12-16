@@ -1,11 +1,15 @@
 import type { Dir } from './maze';
 
+/** Matched against both e.key and e.code, so any arrow keys count (including number-pad arrows and older browsers' names). */
 const KEYS: Record<string, Dir> = {
-  ArrowUp: 0, KeyW: 0,
-  ArrowRight: 1, KeyD: 1,
-  ArrowDown: 2, KeyS: 2,
-  ArrowLeft: 3, KeyA: 3,
+  ArrowUp: 0, Up: 0, KeyW: 0, Numpad8: 0,
+  ArrowRight: 1, Right: 1, KeyD: 1, Numpad6: 1,
+  ArrowDown: 2, Down: 2, KeyS: 2, Numpad2: 2,
+  ArrowLeft: 3, Left: 3, KeyA: 3, Numpad4: 3,
 };
+const keyDir = (e: KeyboardEvent): Dir | undefined => KEYS[e.key] ?? KEYS[e.code];
+/** One name per physical key, so its keyup matches its keydown. */
+const keySrc = (e: KeyboardEvent) => `key:${e.code || e.key}`;
 
 export interface InputHandlers {
   /** A direction was pressed (queue a move or turn). */
@@ -47,18 +51,20 @@ export function bindInput(stickArea: HTMLElement, dpad: HTMLElement, h: InputHan
   };
 
   const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-  window.addEventListener('keydown', (e) => {
-    if (typing(e)) return; // e.g. entering a leaderboard name
-    if (e.code in KEYS) {
+  // Capture phase on the whole document, so a focused button or the canvas can't swallow the keys.
+  document.addEventListener('keydown', (e) => {
+    if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return; // e.g. entering a leaderboard name
+    const d = keyDir(e);
+    if (d !== undefined) {
       e.preventDefault();
-      if (!e.repeat) press(e.code, KEYS[e.code]);
-    } else if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (!held.some((x) => x.src === keySrc(e))) press(keySrc(e), d);
+    } else if (e.key === 'Escape' || e.code === 'KeyP' || e.key === 'p' || e.key === 'P') {
       h.onPause();
     }
-  });
-  window.addEventListener('keyup', (e) => {
-    if (e.code in KEYS) release(e.code);
-  });
+  }, true);
+  document.addEventListener('keyup', (e) => {
+    if (keyDir(e) !== undefined) release(keySrc(e));
+  }, true);
   window.addEventListener('blur', releaseAll);
 
   // Thumb stick: it appears wherever a finger (or mouse button) goes down,
