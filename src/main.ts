@@ -153,7 +153,7 @@ const toBoard = (d: Dir): Dir => (shouldTranspose(cssW, cssH) ? ((3 - d) as Dir)
 bindInput(stage, document.getElementById('dpad')!, {
   onDir: (d) => { if (game && !paused) steer(game, toBoard(d)); },
   onHold: (d) => { if (game) hold(game, d === null ? null : toBoard(d)); },
-  onRun: () => { if (game && !paused) run(game); },
+  onRun: (d) => { if (game && !paused) run(game, toBoard(d)); },
   onPause: () => (paused ? game && game.phase !== 'gameOver' && (paused = false, hideOverlay()) : showPause()),
 });
 
@@ -186,6 +186,8 @@ function frame(now: number) {
     ctx.fillRect(0, 0, cssW, cssH);
   }
   updateHud(game);
+  // Dev-only hook for automated checks; stripped from production builds.
+  if (import.meta.env.DEV) (window as unknown as { __game: Game | null }).__game = game;
   requestAnimationFrame(frame);
 }
 

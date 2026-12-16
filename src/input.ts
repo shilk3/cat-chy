@@ -12,8 +12,8 @@ export interface InputHandlers {
   onDir: (d: Dir) => void;
   /** The direction currently held down, or null when nothing is held. */
   onHold: (d: Dir | null) => void;
-  /** The latest press has been held long enough to mean "run to the wall". */
-  onRun: () => void;
+  /** The press in direction d is being held: run to the wall. */
+  onRun: (d: Dir) => void;
   onPause: () => void;
 }
 
@@ -32,7 +32,7 @@ export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHan
     h.onDir(d);
     h.onHold(d);
     setTimeout(() => {
-      if (held.some((x) => x.id === id)) h.onRun();
+      if (held.some((x) => x.id === id)) h.onRun(d);
     }, HOLD_MS);
   };
   const release = (src: string) => {
@@ -59,29 +59,54 @@ export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHan
   });
   window.addEventListener('blur', releaseAll);
 
-  // Swipe: each 24px of travel counts as a swipe, so a finger can steer
-  // continuously without lifting. Keeping the finger down holds the direction.
+  // Swipe: 24px of travel makes a swipe; changing direction mid-drag makes
+  // another, so a finger can steer without lifting. A swipe is one step. It becomes a run only
+  // when the finger comes to rest on the screen afterwards: a quick swipe is
+  // still moving when it lifts, however long the finger was down.
+  const SWIPE_THRESHOLD = 24;
+  const STILL_PX = 6; // jitter allowed while "resting"
+  const STILL_MS = 160; // resting this long after a swipe means run
   let sx = 0;
   let sy = 0;
+  let lastX = 0;
+  let lastY = 0;
   let active = false;
-  const threshold = 24;
+  let swipeDir: Dir | null = null;
+  let stillTimer: ReturnType<typeof setTimeout> | undefined;
+  const armRun = () => {
+    clearTimeout(stillTimer);
+    stillTimer = setTimeout(() => {
+      if (active && swipeDir !== null) h.onRun(swipeDir);
+    }, STILL_MS);
+  };
   swipeArea.addEventListener('pointerdown', (e) => {
     active = true;
-    sx = e.clientX;
-    sy = e.clientY;
+    swipeDir = null;
+    sx = lastX = e.clientX;
+    sy = lastY = e.clientY;
   });
   swipeArea.addEventListener('pointermove', (e) => {
     if (!active) return;
+    if (Math.hypot(e.clientX - lastX, e.clientY - lastY) > STILL_PX) {
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (swipeDir !== null) armRun(); // still moving: restart the rest timer
+    }
     const dx = e.clientX - sx;
     const dy = e.clientY - sy;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < threshold) return;
-    press('swipe', Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_THRESHOLD) return;
+    const d: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
     sx = e.clientX;
     sy = e.clientY;
+    if (d === swipeDir) return; // the same swipe carrying on, not a new one
+    swipeDir = d;
+    h.onDir(d); // one step (no hold: holding a swipe means resting, above)
+    armRun();
   });
   const end = () => {
     active = false;
-    release('swipe');
+    swipeDir = null;
+    clearTimeout(stillTimer);
   };
   swipeArea.addEventListener('pointerup', end);
   swipeArea.addEventListener('pointercancel', end);

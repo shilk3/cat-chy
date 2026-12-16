@@ -290,9 +290,13 @@ export function hold(g: Game, d: Dir | null) {
   g.held = d;
 }
 
-/** A press was held long enough: run until a wall. */
-export function run(g: Game) {
+/**
+ * A press was held: run in direction d until a wall. If the single step from
+ * the press already finished, this starts the mouse moving again.
+ */
+export function run(g: Game, d: Dir) {
   g.running = true;
+  if (g.mouse.dir !== d) g.queued = d;
 }
 
 function catTarget(g: Game, cat: Cat, mouseDist: Int16Array): { x: number; y: number } | null {

@@ -112,7 +112,7 @@ describe('movement', () => {
     steer(g, 1);
     hold(g, 1);
     frames(g, 12); // ~200 ms
-    startRun(g);
+    startRun(g, 1);
     hold(g, null);
     frames(g, 300);
     let wall = x;
@@ -122,9 +122,24 @@ describe('movement', () => {
     expect(g.running).toBe(false);
   });
 
+  it('a run that starts after the first step already finished still runs', () => {
+    const { g, x, y } = corridorGame();
+    steer(g, 1);
+    frames(g, 20); // the single step is done and the mouse has stopped
+    expect(g.mouse.x).toBe(x + 1);
+    expect(g.mouse.dir).toBe(null);
+    startRun(g, 1);
+    frames(g, 300);
+    let wall = x;
+    while (canMove(g.maze, wall, y, 1)) wall++;
+    expect(g.mouse.x).toBe(wall);
+  });
+
   it('a tap after stopping is a single step again', () => {
     const { g, x } = corridorGame();
-    startRun(g);
+    startRun(g, 1);
+    g.queued = null;
+    g.running = true;
     steer(g, 1); // stopped, so this press is a step
     frames(g, 60);
     expect(g.mouse.x).toBe(x + 1);
