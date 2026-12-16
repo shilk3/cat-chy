@@ -10,6 +10,7 @@ const KEYS: Record<string, Dir> = {
 export interface InputHandlers {
   onDir: (d: Dir) => void;
   onPause: () => void;
+  onFullscreen: () => void;
 }
 
 export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHandlers) {
@@ -19,6 +20,8 @@ export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHan
       h.onDir(KEYS[e.code]);
     } else if (e.code === 'Escape' || e.code === 'KeyP') {
       h.onPause();
+    } else if (e.code === 'KeyF') {
+      h.onFullscreen();
     }
   });
 

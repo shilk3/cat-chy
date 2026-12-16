@@ -16,7 +16,15 @@ npm run build    # static site in dist/
 ```
 
 Controls: arrow keys or WASD, swipe on the maze, or the on-screen pad on touch
-devices. P or Esc pauses.
+devices. P or Esc pauses, F toggles full screen. On wide screens the maze is
+drawn sideways to fill the window (same maze, so daily mazes match everywhere).
+
+## Deploying to GitHub Pages
+
+`.github/workflows/pages.yml` builds, tests and deploys on every push to `main`.
+One-time setup: repo **Settings → Pages → Source: GitHub Actions**. Pages on a
+private repo needs a paid GitHub plan; otherwise make the repo public.
+The site will be at `https://<user>.github.io/cat-chy/`.
 
 ## What's in the prototype
 

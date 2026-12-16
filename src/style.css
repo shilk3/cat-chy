@@ -34,8 +34,9 @@ html, body {
 .hud-item { display: flex; flex-direction: column; line-height: 1.1; }
 .hud-item .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 #hud-lives { color: #ff7f9f; letter-spacing: 2px; }
-#pause-btn {
-  margin-left: auto;
+#fs-btn { margin-left: auto; }
+#fs-btn[hidden] + #pause-btn { margin-left: auto; }
+.hud-btn {
   background: var(--panel);
   color: var(--text);
   border: 0;
@@ -43,6 +44,7 @@ html, body {
   width: 40px;
   height: 36px;
   font-size: 14px;
+  cursor: pointer;
 }
 #stage {
   position: relative;

@@ -1,7 +1,8 @@
 import './style.css';
+import type { Dir } from './maze';
 import { CAT_COLORS, type Game, newGame, steer, update } from './game';
 import { bindInput } from './input';
-import { render } from './render';
+import { render, shouldTranspose } from './render';
 import { type Settings, loadBest, loadSettings, saveBest, saveSettings } from './settings';
 
 const canvas = document.getElementById('board') as HTMLCanvasElement;
@@ -70,7 +71,7 @@ function showMenu() {
       <span><i style="background:${CAT_COLORS.ambusher}"></i>Ambusher</span>
       <span><i style="background:#7bd389"></i>Catnip</span>
     </div>
-    <p style="margin-top:14px;font-size:13px">Best: ${loadBest()} · Arrows/WASD, swipe, or the pad</p>
+    <p style="margin-top:14px;font-size:13px">Best: ${loadBest()} · Arrows/WASD, swipe, or the pad · F for full screen</p>
   `);
 }
 
@@ -126,6 +127,21 @@ overlay.addEventListener('click', (e) => {
   }
 });
 
+const fsBtn = document.getElementById('fs-btn')!;
+function toggleFullscreen() {
+  if (!document.fullscreenEnabled) return;
+  const req = document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+  req.catch(() => { /* refused, e.g. not from a user gesture */ });
+}
+if (!document.fullscreenEnabled) fsBtn.hidden = true; // e.g. iPhone Safari
+fsBtn.addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', () => {
+  fsBtn.textContent = document.fullscreenElement ? '⤡' : '⛶';
+  fsBtn.setAttribute('aria-label', document.fullscreenElement ? 'Exit full screen' : 'Full screen');
+});
+
 document.getElementById('pause-btn')!.addEventListener('click', () => {
   if (paused && game && game.phase !== 'gameOver') { paused = false; hideOverlay(); } else showPause();
 });
@@ -135,7 +151,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 bindInput(stage, document.getElementById('dpad')!, {
-  onDir: (d) => { if (game && !paused) steer(game, d); },
+  // On a sideways (transposed) board, screen up = logical west, etc.
+  onDir: (d) => { if (game && !paused) steer(game, shouldTranspose(cssW, cssH) ? (3 - d) as Dir : d); },
+  onFullscreen: toggleFullscreen,
   onPause: () => (paused ? game && game.phase !== 'gameOver' && (paused = false, hideOverlay()) : showPause()),
 });
 
@@ -162,7 +180,7 @@ function frame(now: number) {
       update(game, dt);
       handleEvents(game);
     }
-    render(game, ctx, cssW, cssH);
+    render(game, ctx, cssW, cssH, shouldTranspose(cssW, cssH));
   } else {
     ctx.fillStyle = '#1b1626';
     ctx.fillRect(0, 0, cssW, cssH);
