@@ -279,7 +279,7 @@ function mouseArrive(g: Game) {
     g.events.push('catnip');
   }
   if (m.x === g.exit.x && m.y === g.exit.y) {
-    const timeBonus = Math.max(0, Math.round(200 - g.levelTime * 4));
+    const timeBonus = timeBonusFor(g.levelTime);
     g.score += 100 + timeBonus;
     stop(m);
     g.events.push('exit');
@@ -485,8 +485,23 @@ export function update(g: Game, dt: number) {
  * (mouse holes included) from start to flag at full speed. The leaderboard
  * server uses this to reject impossible times.
  */
+/** Points for reaching the flag after this many seconds on a level. */
+export function timeBonusFor(seconds: number): number {
+  return Math.max(0, Math.round(200 - seconds * 4));
+}
+
+function dailyGame(day: string): Game {
+  return newGame({ ...DAILY, fog: 'off', hideCheese: false, hideCatnip: false, hideCats: false }, true, undefined, day);
+}
+
+/** The most points a Daily Maze run of this length could score: every cheese, the catnip, the flag and its time bonus. */
+export function maxDailyPoints(day: string, ms: number): number {
+  const g = dailyGame(day);
+  return g.cheese.size * 10 + (g.catnip === null ? 0 : 25) + 100 + timeBonusFor(ms / 1000);
+}
+
 export function minDailyMs(day: string): number {
-  const g = newGame({ ...DAILY, fog: 'off', hideCheese: false, hideCatnip: false, hideCats: false }, true, undefined, day);
+  const g = dailyGame(day);
   const { cols, rows } = g.maze;
   const dist = new Int16Array(cols * rows).fill(-1);
   const queue = [0];

@@ -1,13 +1,16 @@
 /** Client for the daily leaderboards (a Neon Function, see server/). */
 export const LEADERBOARD_URL = 'https://br-royal-hat-avigb479-leaderboard.compute.c-11.us-east-1.aws.neon.tech/';
 
-/** 'time': fastest Daily Maze escapes. 'points': top scores from regular games. */
-export type BoardKind = 'time' | 'points';
+/**
+ * time / dailyPoints: today's Daily Maze, fastest and most points.
+ * week / allTime: best scores from regular games.
+ */
+export type BoardKind = 'time' | 'dailyPoints' | 'week' | 'allTime';
 export interface Entry { name: string; ms?: number; score?: number }
 
 /** A finished run ready to save: a Daily Maze time, or a regular game's points. */
 export type Run =
-  | { kind: 'time'; day: string; ms: number }
+  | { kind: 'time'; day: string; ms: number; score: number }
   | { kind: 'points'; day: string; score: number; level: number; speed: string; cats: number };
 
 const ERRORS: Record<string, string> = {
@@ -20,14 +23,15 @@ const ERRORS: Record<string, string> = {
 };
 
 export async function fetchTop(kind: BoardKind, day: string): Promise<Entry[]> {
-  const res = await fetch(`${LEADERBOARD_URL}?day=${encodeURIComponent(day)}${kind === 'points' ? '&kind=points' : ''}`);
+  const res = await fetch(`${LEADERBOARD_URL}?kind=${kind}&day=${encodeURIComponent(day)}`);
   const data = await res.json();
   if (!data.ok) throw new Error(data.error);
   return data.top;
 }
 
 export async function submitRun(run: Run, name: string):
-  Promise<{ ok: true; rank: number | null; top: Entry[] } | { ok: false; message: string }> {
+  Promise<{ ok: true; rank: number | null; pointsRank?: number | null; allTimeRank?: number | null; top: Entry[] }
+    | { ok: false; message: string }> {
   try {
     const res = await fetch(LEADERBOARD_URL, {
       method: 'POST',

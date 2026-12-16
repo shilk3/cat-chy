@@ -1,19 +1,21 @@
 /**
  * Daily leaderboards, deployed as a Neon Function.
  *
- * Fastest Daily Maze escapes:
- *   GET  /?day=YYYY-MM-DD           -> { day, top: [{ name, ms }] }   (best time per name, top 10)
- *   POST / { day, name, ms }        -> { ok: true, rank, top } or { ok: false, error }
+ * Daily Maze (one run saves both its time and its points):
+ *   GET  /?day=YYYY-MM-DD                  -> { top: [{ name, ms }] }     fastest, best per name, top 10
+ *   GET  /?kind=dailyPoints&day=YYYY-MM-DD -> { top: [{ name, score }] }  most points
+ *   POST / { day, name, ms, score }        -> { ok: true, rank, pointsRank, top } or { ok: false, error }
  *
- * Top points from regular games, per day:
- *   GET  /?kind=points&day=YYYY-MM-DD                -> { day, top: [{ name, score }] }
- *   POST / { kind: 'points', day, name, score, level, speed, cats } -> as above
+ * Points from regular games:
+ *   GET  /?kind=week&day=YYYY-MM-DD        -> { top: [{ name, score }] }  the Monday-to-Sunday week holding day
+ *   GET  /?kind=allTime                    -> { top: [{ name, score }] }
+ *   POST / { kind: 'points', day, name, score, level, speed, cats } -> { ok: true, rank, allTimeRank, top }
  *
  * DATABASE_URL is injected by Neon. IP_SALT (secret) and ALLOWED_ORIGINS
  * (comma-separated) are set on the deployment.
  */
 import { createHash } from 'node:crypto';
-import { minDailyMs } from '../../src/game';
+import { maxDailyPoints, minDailyMs } from '../../src/game';
 import { cleanName } from './names';
 import { MAX_POINTS_PER_LEVEL, SPEEDS, type Speed, scoreBlock } from '../../src/settings';
 
@@ -83,19 +85,30 @@ async function top(day: string) {
   return rows.map((r) => ({ name: r.name, ms: Number(r.ms) }));
 }
 
-async function topPoints(day: string) {
+/** Best score per name, top 10, from rows matching `where` (which may use $1). */
+async function topScores(table: string, where: string, params: unknown[]) {
   const rows = await sql(
     `SELECT name, score FROM (
        SELECT DISTINCT ON (lower(name)) name, score, created_at
-       FROM daily_scores WHERE day = $1
+       FROM ${table} WHERE score IS NOT NULL AND ${where}
        ORDER BY lower(name), score DESC, created_at
      ) best
      ORDER BY score DESC, created_at
      LIMIT 10`,
-    [day],
+    params,
   );
   return rows.map((r) => ({ name: r.name, score: Number(r.score) }));
 }
+
+const THIS_WEEK = `day BETWEEN $1::date - (extract(isodow FROM $1::date)::int - 1) AND $1::date + (7 - extract(isodow FROM $1::date)::int)`;
+const weekTop = (day: string) => topScores('daily_scores', THIS_WEEK, [day]);
+const allTimeTop = () => topScores('daily_scores', 'true', []);
+const dailyPointsTop = (day: string) => topScores('daily_times', 'day = $1', [day]);
+
+const rankOf = (board: { name: string }[], name: string) => {
+  const i = board.findIndex((r) => r.name.toLowerCase() === name.toLowerCase());
+  return i >= 0 ? i + 1 : null;
+};
 
 const isInt = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
@@ -122,10 +135,14 @@ export default async function handler(req: Request): Promise<Response> {
   const url = new URL(req.url);
 
   if (req.method === 'GET') {
+    const kind = url.searchParams.get('kind') ?? 'time';
+    if (kind === 'allTime') return json(req, { ok: true, top: await allTimeTop() });
     const day = url.searchParams.get('day');
     if (!validDay(day)) return json(req, { ok: false, error: 'bad day' }, 400);
-    const points = url.searchParams.get('kind') === 'points';
-    return json(req, { ok: true, day, top: points ? await topPoints(day) : await top(day) });
+    const board = kind === 'dailyPoints' ? await dailyPointsTop(day)
+      : kind === 'week' || kind === 'points' ? await weekTop(day)
+      : await top(day);
+    return json(req, { ok: true, day, top: board });
   }
 
   if (req.method !== 'POST') return json(req, { ok: false, error: 'method' }, 405);
@@ -152,9 +169,8 @@ export default async function handler(req: Request): Promise<Response> {
       'INSERT INTO daily_scores (day, name, score, level, speed, cats, ip_hash) VALUES ($1, $2, $3, $4, $5, $6, $7)',
       [day, name, body.score, body.level, body.speed, body.cats, ipHash],
     );
-    const board = await topPoints(day);
-    const i = board.findIndex((r) => r.name.toLowerCase() === name.toLowerCase());
-    return json(req, { ok: true, rank: i >= 0 ? i + 1 : null, top: board });
+    const [board, all] = await Promise.all([weekTop(day), allTimeTop()]);
+    return json(req, { ok: true, rank: rankOf(board, name), allTimeRank: rankOf(all, name), top: board });
   }
 
   if (typeof ms !== 'number' || !Number.isInteger(ms) || ms > MAX_MS) {
@@ -166,13 +182,17 @@ export default async function handler(req: Request): Promise<Response> {
     minCache.set(day, min);
   }
   if (ms < min * 0.95) return json(req, { ok: false, error: 'too fast' }, 400);
+  // Older pages send no points; newer ones send what the run scored.
+  const score = body.score ?? null;
+  if (score !== null && (!isInt(score, 0, 100_000) || score > maxDailyPoints(day, ms) + 1)) {
+    return json(req, { ok: false, error: 'bad score' }, 400);
+  }
 
   const ipHash = ipHashFor(req, day);
   const [{ n }] = await sql('SELECT count(*) AS n FROM daily_times WHERE day = $1 AND ip_hash = $2', [day, ipHash]);
   if (Number(n) >= MAX_SUBMITS_PER_DAY) return json(req, { ok: false, error: 'too many' }, 429);
 
-  await sql('INSERT INTO daily_times (day, name, ms, ip_hash) VALUES ($1, $2, $3, $4)', [day, name, ms, ipHash]);
-  const board = await top(day);
-  const i = board.findIndex((r) => r.name.toLowerCase() === name.toLowerCase());
-  return json(req, { ok: true, rank: i >= 0 ? i + 1 : null, top: board });
+  await sql('INSERT INTO daily_times (day, name, ms, score, ip_hash) VALUES ($1, $2, $3, $4, $5)', [day, name, ms, score, ipHash]);
+  const [board, points] = await Promise.all([top(day), dailyPointsTop(day)]);
+  return json(req, { ok: true, rank: rankOf(board, name), pointsRank: rankOf(points, name), top: board });
 }

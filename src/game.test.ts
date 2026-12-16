@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Game, canSee, hold, minDailyMs, mouseCanMove, mover, newGame, run as startRun, steer, update } from './game';
+import { type Game, canSee, hold, maxDailyPoints, minDailyMs, mouseCanMove, mover, newGame, run as startRun, steer, update } from './game';
 import { type Dir, DX, DY, canMove, distanceMap, idx } from './maze';
 import { DEFAULT_SETTINGS, fitMazeSize } from './settings';
 
@@ -216,5 +216,16 @@ describe('hide until close', () => {
     const g = newGame({ ...DEFAULT_SETTINGS, hideCats: true, cats: 4 }, true, undefined, '2026-12-16');
     expect(g.settings.hideCats).toBe(true);
     expect(g.cats.length).toBe(2);
+  });
+});
+
+describe('daily maze points', () => {
+  it('caps points at everything the maze holds plus the time bonus', () => {
+    const day = '2026-12-16';
+    const g = newGame(DEFAULT_SETTINGS, true, undefined, day);
+    const all = g.cheese.size * 10 + 25 + 100;
+    expect(maxDailyPoints(day, 0)).toBe(all + 200);
+    expect(maxDailyPoints(day, 10_000)).toBe(all + 160);
+    expect(maxDailyPoints(day, 120_000)).toBe(all);
   });
 });

@@ -11,6 +11,7 @@ const ctx = canvas.getContext('2d')!;
 const stage = document.getElementById('stage')!;
 const overlay = document.getElementById('overlay')!;
 const hudLevel = document.getElementById('hud-level')!;
+const hudLevelLabel = document.getElementById('hud-level-label')!;
 const hudLives = document.getElementById('hud-lives')!;
 const hudScore = document.getElementById('hud-score')!;
 const hudLivesLabel = document.getElementById('hud-lives-label')!;
@@ -125,7 +126,7 @@ function showGameOver(g: Game) {
       <button class="btn" data-act="faster">Play with ${SPEED_NAMES[fasterSpeed(speed)]} cats</button>`;
   } else if (!block) {
     pending = { kind: 'points', day: gameDay, score: g.score, level: g.level, speed, cats };
-    board = `${nameFormHtml()}<div id="board-slot">${boardHtml('points', null)}</div>`;
+    board = `${nameFormHtml()}<div class="setting"><div class="name">Top scores this week</div></div><div id="board-slot">${boardHtml('week', null)}</div>`;
   }
   showOverlay(`
     <h2>Game over</h2>
@@ -135,7 +136,7 @@ function showGameOver(g: Game) {
     <button class="btn${block === 'too slow' ? ' secondary' : ''}" data-act="play">Play again</button>
     <button class="btn secondary" data-act="menu">Menu</button>
   `);
-  if (!block) loadBoardInto('points', gameDay);
+  if (!block) loadBoardInto('week', gameDay);
 }
 
 function start(daily: boolean) {
@@ -167,7 +168,9 @@ overlay.addEventListener('click', (e) => {
     case 'resume': paused = false; hideOverlay(); break;
     case 'menu': game = null; showMenu(); break;
     case 'board': showLeaderboard('time'); break;
-    case 'board-points': showLeaderboard('points'); break;
+    case 'board-dailyPoints': showLeaderboard('dailyPoints'); break;
+    case 'board-week': showLeaderboard('week'); break;
+    case 'board-allTime': showLeaderboard('allTime'); break;
     case 'faster':
       settings = { ...settings, speed: fasterSpeed(settings.speed) };
       saveSettings(settings);
@@ -208,7 +211,8 @@ function handleEvents(g: Game) {
 function boardHtml(kind: BoardKind, list: Entry[] | null, me?: string) {
   if (!list) return '<ol class="board"><li class="empty">Loading…</li></ol>';
   if (!list.length) {
-    return `<ol class="board"><li class="empty">No ${kind === 'time' ? 'times' : 'scores'} yet today. Be the first!</li></ol>`;
+    const when = kind === 'week' ? 'this week' : kind === 'allTime' ? '' : 'today';
+    return `<ol class="board"><li class="empty">No ${kind === 'time' ? 'times' : 'scores'} yet${when ? ` ${when}` : ''}. Be the first!</li></ol>`;
   }
   return `<ol class="board">${list
     .map((e, i) => `<li class="${me && e.name.toLowerCase() === me.toLowerCase() ? 'me' : ''}">
@@ -240,17 +244,28 @@ function nameFormHtml() {
     <p class="msg" id="save-msg"></p>`;
 }
 
+const BOARD_INFO: Record<BoardKind, string> = {
+  time: 'Fastest escapes from today\u2019s Daily Maze.',
+  dailyPoints: 'Most points in today\u2019s Daily Maze.',
+  week: 'Best scores from regular games this week (Monday to Sunday).',
+  allTime: 'Best scores from regular games, ever.',
+};
+
 function showLeaderboard(kind: BoardKind) {
   paused = true;
   const day = dailyKey();
-  const tab = (k: BoardKind, act: string, label: string) =>
-    `<button data-act="${act}" class="${k === kind ? 'on' : ''}">${label}</button>`;
+  const tab = (k: BoardKind, label: string) =>
+    `<button data-act="${k === 'time' ? 'board' : `board-${k}`}" class="${k === kind ? 'on' : ''}">${label}</button>`;
+  const daily = kind === 'time' || kind === 'dailyPoints';
   showOverlay(`
-    <h2>Today\u2019s leaderboards</h2>
-    <div class="tabs">${tab('time', 'board', 'Daily Maze')}${tab('points', 'board-points', 'Top points')}</div>
-    <p>${kind === 'time' ? 'Fastest escapes from today\u2019s Daily Maze.' : 'Highest scores from today\u2019s games.'}</p>
+    <h2>Leaderboards</h2>
+    <div class="setting"><div class="name">Today\u2019s Daily Maze</div>
+      <div class="tabs">${tab('time', 'Fastest')}${tab('dailyPoints', 'Most points')}</div></div>
+    <div class="setting"><div class="name">Regular games</div>
+      <div class="tabs">${tab('week', 'This week')}${tab('allTime', 'All time')}</div></div>
+    <p>${BOARD_INFO[kind]}</p>
     <div id="board-slot">${boardHtml(kind, null)}</div>
-    <button class="btn" data-act="${kind === 'time' ? 'daily' : 'play'}">${kind === 'time' ? 'Play the Daily Maze' : 'Play'}</button>
+    <button class="btn" data-act="${daily ? 'daily' : 'play'}">${daily ? 'Play the Daily Maze' : 'Play'}</button>
     <button class="btn secondary" data-act="menu">Back</button>
   `);
   loadBoardInto(kind, day);
@@ -262,10 +277,11 @@ let pending: Run | null = null;
 function showDailyDone(g: Game) {
   paused = true;
   const ms = Math.round(g.levelTime * 1000);
-  pending = { kind: 'time', day: g.dailyKey!, ms };
+  pending = { kind: 'time', day: g.dailyKey!, ms, score: g.score };
   showOverlay(`
     <h2>You escaped!</h2>
     <div class="big-score">${formatTime(ms)}</div>
+    <p>${g.score} points</p>
     ${nameFormHtml()}
     <div id="board-slot">${boardHtml('time', null)}</div>
     <button class="btn" data-act="daily">Try again</button>
@@ -297,23 +313,38 @@ overlay.addEventListener('submit', async (e) => {
   saveName(name);
   form.remove();
   overlay.querySelector('.hint')?.remove();
-  msg.textContent = res.rank ? `Saved! You're #${res.rank} today.` : 'Saved!';
+  msg.textContent = savedMessage(run, res);
   (msg as HTMLElement).style.color = 'var(--accent2)';
   const slot = overlay.querySelector('#board-slot');
-  if (slot) slot.innerHTML = boardHtml(run.kind, res.top, name);
+  if (slot) slot.innerHTML = boardHtml(run.kind === 'time' ? 'time' : 'week', res.top, name);
   pending = null;
 });
 
+function savedMessage(run: Run, res: { rank: number | null; pointsRank?: number | null; allTimeRank?: number | null }) {
+  const places: string[] = [];
+  if (run.kind === 'time') {
+    if (res.rank) places.push(`#${res.rank} fastest today`);
+    if (res.pointsRank) places.push(`#${res.pointsRank} for points today`);
+  } else {
+    if (res.rank) places.push(`#${res.rank} this week`);
+    if (res.allTimeRank) places.push(`#${res.allTimeRank} of all time`);
+  }
+  return places.length ? `Saved! You're ${places.join(' and ')}.` : 'Saved!';
+}
+
 function updateHud(g: Game | null) {
-  hudLevel.textContent = String(g?.level ?? 1);
   if (g?.daily) {
-    // The Daily Maze is timed, with unlimited retries.
+    // The Daily Maze is a single level, timed, with unlimited retries.
+    hudLevelLabel.textContent = 'Points';
+    hudLevel.textContent = String(g.score);
     hudLivesLabel.textContent = 'Lives';
     hudLives.textContent = '∞';
     hudScoreLabel.textContent = 'Time';
     hudScore.textContent = formatTime(g.levelTime * 1000);
     return;
   }
+  hudLevelLabel.textContent = 'Level';
+  hudLevel.textContent = String(g?.level ?? 1);
   hudLivesLabel.textContent = 'Lives';
   hudScoreLabel.textContent = 'Score';
   hudLives.textContent = '♥'.repeat(Math.max(0, g?.lives ?? 3));
