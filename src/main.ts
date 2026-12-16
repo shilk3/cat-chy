@@ -4,7 +4,7 @@ import { CAT_COLORS, type Game, dailyKey, hold, newGame, run, steer, update } fr
 import { type BoardKind, type Entry, type Run, escapeHtml, fetchTop, formatTime, loadName, saveName, submitRun } from './leaderboard';
 import { bindInput } from './input';
 import { render, shouldTranspose } from './render';
-import { SCORE_CAP, type Settings, fasterSpeed, loadBest, loadSettings, saveBest, saveSettings, scoreBlock } from './settings';
+import { type Settings, fasterSpeed, loadBest, loadSettings, saveBest, saveSettings, scoreBlock } from './settings';
 
 const canvas = document.getElementById('board') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -119,8 +119,9 @@ function showGameOver(g: Game) {
   let board = '';
   if (block === 'too slow') {
     pending = null;
-    board = `<p class="note">Wow, ${g.score} points with ${SPEED_NAMES[speed]} cats! Scores over ${SCORE_CAP[speed]}
-      need faster cats to go on the leaderboard. Can you do it again with ${SPEED_NAMES[fasterSpeed(speed)]} cats?</p>
+    // Deliberately doesn't say where the limit is, so nobody aims just under it.
+    board = `<p class="note">Wow, ${g.score} points with the ${SPEED_NAMES[speed].toLowerCase()} cats! To save your score
+      you need to have another go with ${SPEED_NAMES[fasterSpeed(speed)].toLowerCase()} cats.</p>
       <button class="btn" data-act="faster">Play with ${SPEED_NAMES[fasterSpeed(speed)]} cats</button>`;
   } else if (!block) {
     pending = { kind: 'points', day: gameDay, score: g.score, level: g.level, speed, cats };
