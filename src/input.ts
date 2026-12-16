@@ -8,22 +8,50 @@ const KEYS: Record<string, Dir> = {
 };
 
 export interface InputHandlers {
+  /** A direction was pressed (queue a move or turn). */
   onDir: (d: Dir) => void;
+  /** The direction currently held down, or null when nothing is held. */
+  onHold: (d: Dir | null) => void;
   onPause: () => void;
 }
 
 export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHandlers) {
+  // Every held source (a key, a d-pad button, a finger) in press order; the
+  // most recent one wins, and releasing it falls back to the one before.
+  const held: { src: string; d: Dir }[] = [];
+  const press = (src: string, d: Dir) => {
+    const i = held.findIndex((x) => x.src === src);
+    if (i >= 0) held.splice(i, 1);
+    held.push({ src, d });
+    h.onDir(d);
+    h.onHold(d);
+  };
+  const release = (src: string) => {
+    const i = held.findIndex((x) => x.src === src);
+    if (i < 0) return;
+    held.splice(i, 1);
+    h.onHold(held.length ? held[held.length - 1].d : null);
+  };
+  const releaseAll = () => {
+    held.length = 0;
+    h.onHold(null);
+  };
+
   window.addEventListener('keydown', (e) => {
     if (e.code in KEYS) {
       e.preventDefault();
-      h.onDir(KEYS[e.code]);
+      if (!e.repeat) press(e.code, KEYS[e.code]);
     } else if (e.code === 'Escape' || e.code === 'KeyP') {
       h.onPause();
     }
   });
+  window.addEventListener('keyup', (e) => {
+    if (e.code in KEYS) release(e.code);
+  });
+  window.addEventListener('blur', releaseAll);
 
   // Swipe: each 24px of travel counts as a swipe, so a finger can steer
-  // continuously without lifting.
+  // continuously without lifting. Keeping the finger down holds the direction.
   let sx = 0;
   let sy = 0;
   let active = false;
@@ -38,18 +66,26 @@ export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHan
     const dx = e.clientX - sx;
     const dy = e.clientY - sy;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < threshold) return;
-    h.onDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
+    press('swipe', Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
     sx = e.clientX;
     sy = e.clientY;
   });
-  const end = () => { active = false; };
+  const end = () => {
+    active = false;
+    release('swipe');
+  };
   swipeArea.addEventListener('pointerup', end);
   swipeArea.addEventListener('pointercancel', end);
 
   dpad.querySelectorAll<HTMLButtonElement>('[data-dir]').forEach((btn) => {
+    const src = `pad${btn.dataset.dir}`;
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      h.onDir(Number(btn.dataset.dir) as Dir);
+      btn.setPointerCapture?.(e.pointerId);
+      press(src, Number(btn.dataset.dir) as Dir);
     });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      btn.addEventListener(ev, () => release(src));
+    }
   });
 }

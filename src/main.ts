@@ -1,6 +1,6 @@
 import './style.css';
 import type { Dir } from './maze';
-import { CAT_COLORS, type Game, newGame, steer, update } from './game';
+import { CAT_COLORS, type Game, hold, newGame, steer, update } from './game';
 import { bindInput } from './input';
 import { render, shouldTranspose } from './render';
 import { type Settings, loadBest, loadSettings, saveBest, saveSettings } from './settings';
@@ -62,6 +62,7 @@ function showMenu() {
     <button class="btn" data-act="play">Play</button>
     <button class="btn secondary" data-act="daily">Daily Maze</button>
     <div class="settings">
+      ${seg('Movement', 'movement', [['step', 'Step (hold to run)'], ['run', 'Run to wall']])}
       ${seg('Cats', 'cats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']])}
       ${seg('Cat speed', 'speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']])}
       ${seg('Maze size', 'size', [
@@ -142,9 +143,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && !paused) showPause();
 });
 
+// On a sideways (transposed) board, screen up = logical west, etc.
+const toBoard = (d: Dir): Dir => (shouldTranspose(cssW, cssH) ? ((3 - d) as Dir) : d);
+
 bindInput(stage, document.getElementById('dpad')!, {
-  // On a sideways (transposed) board, screen up = logical west, etc.
-  onDir: (d) => { if (game && !paused) steer(game, shouldTranspose(cssW, cssH) ? (3 - d) as Dir : d); },
+  onDir: (d) => { if (game && !paused) steer(game, toBoard(d)); },
+  onHold: (d) => { if (game) hold(game, d === null ? null : toBoard(d)); },
   onPause: () => (paused ? game && game.phase !== 'gameOver' && (paused = false, hideOverlay()) : showPause()),
 });
 

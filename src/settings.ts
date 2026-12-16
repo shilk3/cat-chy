@@ -2,14 +2,21 @@ export type Speed = 'slow' | 'normal' | 'fast';
 /** 'fit' sizes the maze to the window (offered on computers). */
 export type Size = 'small' | 'medium' | 'large' | 'fit';
 
+/**
+ * step: a tap moves one space; holding keeps moving, and letting go stops at
+ * the next space. run: the mouse keeps running until it hits a wall.
+ */
+export type Movement = 'step' | 'run';
+
 export interface Settings {
+  movement: Movement;
   cats: number; // starting cat count, 1–4
   speed: Speed;
   size: Size;
   fog: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: false };
+export const DEFAULT_SETTINGS: Settings = { movement: 'step', cats: 2, speed: 'normal', size: 'medium', fog: false };
 
 export const MAZE_SIZES: Record<Exclude<Size, 'fit'>, [number, number]> = {
   small: [9, 13],

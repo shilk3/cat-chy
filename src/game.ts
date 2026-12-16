@@ -49,6 +49,8 @@ export interface Game {
   exit: { x: number; y: number };
   mouse: Mover;
   queued: Dir | null;
+  /** Direction the player is holding down right now (step movement), if any. */
+  held: Dir | null;
   cats: Cat[];
   cheese: Set<number>;
   catnip: number | null;
@@ -113,6 +115,7 @@ export function startLevel(g: Game) {
   g.exit = { x: cols - 1, y: rows - 1 };
   g.mouse = mover(0, 0, MOUSE_SPEED);
   g.queued = null;
+  g.held = null;
   g.seen = new Uint8Array(cols * rows);
   g.dizzyUntil = 0;
   g.levelTime = 0;
@@ -263,13 +266,25 @@ function mouseArrive(g: Game) {
     return;
   }
   if (g.queued !== null && mouseCanMove(g, m.x, m.y, g.queued)) {
+    // A press (or a turn pressed early) always gets at least one step.
     head(m, g.queued);
     g.queued = null;
-  } else if (m.dir !== null && mouseCanMove(g, m.x, m.y, m.dir)) {
+  } else if (g.settings.movement === 'run') {
+    if (m.dir !== null && mouseCanMove(g, m.x, m.y, m.dir)) head(m, m.dir);
+    else stop(m);
+  } else if (g.held !== null && mouseCanMove(g, m.x, m.y, g.held)) {
+    head(m, g.held);
+  } else if (g.held !== null && m.dir !== null && mouseCanMove(g, m.x, m.y, m.dir)) {
+    // Holding a turn that isn't open yet: keep going until it is.
     head(m, m.dir);
   } else {
     stop(m);
   }
+}
+
+/** Step movement: the direction held down now, or null when released. */
+export function hold(g: Game, d: Dir | null) {
+  g.held = d;
 }
 
 function catTarget(g: Game, cat: Cat, mouseDist: Int16Array): { x: number; y: number } | null {
