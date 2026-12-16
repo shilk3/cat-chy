@@ -16,9 +16,13 @@ export interface Settings {
   fog: Fog;
   /** Mouse holes: gaps in walls only the mouse fits through. */
   holes: boolean;
+  /** Hide each of these until it's within one square of the mouse. */
+  hideCheese: boolean;
+  hideCatnip: boolean;
+  hideCats: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'off', holes: true };
+export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'off', holes: true, hideCheese: false, hideCatnip: false, hideCats: false };
 
 export const MAZE_SIZES: Record<Exclude<Size, 'fit'>, [number, number]> = {
   small: [9, 13],

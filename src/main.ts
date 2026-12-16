@@ -69,7 +69,7 @@ function showMenu() {
     <button class="btn secondary" data-act="daily">Daily Maze</button>
     <button class="btn secondary" data-act="board">Daily leaderboard</button>
     <div class="settings">
-      ${seg('Cats', 'cats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']])}
+      ${seg('Number of cats', 'cats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']])}
       ${seg('Cat speed', 'speed', [
         ['slowest', 'Slowest'], ['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast'], ['fastest', 'Fastest'],
       ])}
@@ -79,6 +79,9 @@ function showMenu() {
       ])}
       ${seg('Fog of war', 'fog', [['off', 'Off'], ['spotlight', 'Spotlight'], ['classic', 'Classic']])}
       ${seg('Mouse holes', 'holes', [[true, 'On'], [false, 'Off']])}
+      ${seg('Show cheese', 'hideCheese', [[false, 'Always'], [true, 'When close']])}
+      ${seg('Show catnip', 'hideCatnip', [[false, 'Always'], [true, 'When close']])}
+      ${seg('Show cats', 'hideCats', [[false, 'Always'], [true, 'When close']])}
     </div>
     <div class="legend">
       <span><i style="background:${CAT_COLORS.chaser}"></i>Chaser</span>

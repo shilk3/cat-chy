@@ -1,4 +1,4 @@
-import { CAT_COLORS, type Cat, type Game, isDizzy, isVisible, moverPos } from './game';
+import { CAT_COLORS, type Cat, type Game, canSee, isDizzy, moverPos } from './game';
 import { hasWall, idx } from './maze';
 
 const COLORS = {
@@ -81,13 +81,13 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
   for (const c of g.cheese) {
     const x = c % cols;
     const y = (c - x) / cols;
-    if (!isVisible(g, x, y)) continue;
+    if (!canSee(g, 'cheese', x, y)) continue;
     drawCheese(ctx, sx(x, y), sy(x, y), cell);
   }
   if (g.catnip !== null) {
     const x = g.catnip % cols;
     const y = (g.catnip - x) / cols;
-    if (isVisible(g, x, y)) drawCatnip(ctx, sx(x, y), sy(x, y), cell, time);
+    if (canSee(g, 'catnip', x, y)) drawCatnip(ctx, sx(x, y), sy(x, y), cell, time);
   }
 
   board(() => {
@@ -147,7 +147,7 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
   const dizzy = isDizzy(g);
   for (const cat of g.cats) {
     const p = moverPos(cat);
-    if (!isVisible(g, p.x, p.y)) continue;
+    if (!canSee(g, 'cat', p.x, p.y)) continue;
     drawCat(ctx, cat, sx(p.x, p.y), sy(p.x, p.y), cell, dizzy, time);
   }
   const mp = moverPos(g.mouse);

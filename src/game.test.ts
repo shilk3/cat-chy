@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Game, hold, minDailyMs, mouseCanMove, mover, newGame, run as startRun, steer, update } from './game';
+import { type Game, canSee, hold, minDailyMs, mouseCanMove, mover, newGame, run as startRun, steer, update } from './game';
 import { type Dir, DX, DY, canMove, distanceMap, idx } from './maze';
 import { DEFAULT_SETTINGS, fitMazeSize } from './settings';
 
@@ -195,5 +195,26 @@ describe('daily maze', () => {
   it('honours the mouse holes switch in regular games', () => {
     const off = newGame({ ...DEFAULT_SETTINGS, holes: false });
     expect(off.mouseHoles.every((b) => b === 0)).toBe(true);
+  });
+});
+
+describe('hide until close', () => {
+  it('hides each kind separately until it is within one square', () => {
+    const g = newGame({ ...DEFAULT_SETTINGS, hideCats: true });
+    g.mouse = mover(5, 5, 5);
+    expect(canSee(g, 'cat', 9, 9)).toBe(false);
+    expect(canSee(g, 'cat', 6, 6)).toBe(true); // diagonal neighbour
+    expect(canSee(g, 'cat', 6.4, 5)).toBe(true); // a cat stepping in
+    expect(canSee(g, 'cheese', 9, 9)).toBe(true); // cheese not hidden
+    expect(canSee(g, 'catnip', 9, 9)).toBe(true);
+    g.settings = { ...g.settings, hideCheese: true, hideCatnip: true };
+    expect(canSee(g, 'cheese', 7, 5)).toBe(false);
+    expect(canSee(g, 'catnip', 5, 4)).toBe(true);
+  });
+
+  it('daily mazes keep these display choices but fix the rest', () => {
+    const g = newGame({ ...DEFAULT_SETTINGS, hideCats: true, cats: 4 }, true, undefined, '2026-12-16');
+    expect(g.settings.hideCats).toBe(true);
+    expect(g.cats.length).toBe(2);
   });
 });

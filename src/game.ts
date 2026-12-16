@@ -107,8 +107,10 @@ export function dailySeed(key: string): number {
   return hashString(`catchy-${key}`);
 }
 
+/** Personal display choices the Daily Maze keeps; everything else is fixed. */
+type Display = 'fog' | 'hideCheese' | 'hideCatnip' | 'hideCats';
 /** Settings every Daily Maze uses, so everyone plays the same maze. */
-const DAILY: Omit<Settings, 'fog'> = { cats: 2, speed: 'normal', size: 'medium', holes: true };
+const DAILY: Omit<Settings, Display> = { cats: 2, speed: 'normal', size: 'medium', holes: true };
 
 export function newGame(
   settings: Settings, daily = false, fit?: { w: number; h: number }, day: string = dailyKey(),
@@ -123,7 +125,7 @@ export function newGame(
 
 export function startLevel(g: Game) {
   // Daily runs use fixed settings so everyone plays the same maze.
-  const s: Settings = g.daily ? { ...DAILY, fog: g.settings.fog } : g.settings;
+  const s: Settings = g.daily ? { ...g.settings, ...DAILY } : g.settings;
   g.rng = mulberry32(g.baseSeed + g.level * 7919);
   const [cols, rows] =
     s.size !== 'fit' ? MAZE_SIZES[s.size] : g.fit ? fitMazeSize(g.fit.w, g.fit.h) : MAZE_SIZES.large;
@@ -377,6 +379,18 @@ function catArrive(g: Game, cat: Cat, distCache: Map<number, Int16Array>, mouseD
   head(cat, pick(g.rng, choices));
 }
 
+/** Within one square of the mouse, diagonals included. */
+function isNear(g: Game, cx: number, cy: number): boolean {
+  const p = moverPos(g.mouse);
+  return Math.max(Math.abs(cx - p.x), Math.abs(cy - p.y)) <= 1.5;
+}
+
+/** Should this cheese, catnip or cat be drawn? (Fog plus the "hide until close" settings.) */
+export function canSee(g: Game, what: 'cheese' | 'catnip' | 'cat', cx: number, cy: number): boolean {
+  const hide = what === 'cheese' ? g.settings.hideCheese : what === 'catnip' ? g.settings.hideCatnip : g.settings.hideCats;
+  return isVisible(g, cx, cy) && (!hide || isNear(g, cx, cy));
+}
+
 export function isVisible(g: Game, cx: number, cy: number): boolean {
   if (g.settings.fog !== 'spotlight') return true; // classic keeps cats and pickups visible
   const p = moverPos(g.mouse);
@@ -472,7 +486,7 @@ export function update(g: Game, dt: number) {
  * server uses this to reject impossible times.
  */
 export function minDailyMs(day: string): number {
-  const g = newGame({ ...DAILY, fog: 'off' }, true, undefined, day);
+  const g = newGame({ ...DAILY, fog: 'off', hideCheese: false, hideCatnip: false, hideCats: false }, true, undefined, day);
   const { cols, rows } = g.maze;
   const dist = new Int16Array(cols * rows).fill(-1);
   const queue = [0];
