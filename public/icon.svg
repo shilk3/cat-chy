@@ -1,11 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="#1b1626"/>
-  <path d="M96 96h320v320H96z M176 96v160h80 M336 176v240 M96 336h160" fill="none" stroke="#e9dcc4" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="216" cy="376" r="34" fill="#c9c4cf"/>
-  <circle cx="196" cy="346" r="14" fill="#f3a6b8"/>
-  <circle cx="236" cy="346" r="14" fill="#f3a6b8"/>
-  <g fill="#f28c38">
-    <path d="M330 120l14-40 26 30z M398 120l-14-40-26 30z"/>
-    <circle cx="364" cy="136" r="38"/>
+  <!-- maze -->
+  <path d="M60 150H130V70 M60 250H110 M300 470V420H400 M452 360H420V300 M380 60V20 M470 120H452"
+    fill="none" stroke="#3a3052" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- cat -->
+  <g transform="translate(300 210)">
+    <path d="M-128 -40 L-118 -165 L-40 -112 Z M128 -40 L118 -165 L40 -112 Z" fill="#f28c38" stroke="#f28c38" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M-104 -60 L-100 -130 L-58 -102 Z M104 -60 L100 -130 L58 -102 Z" fill="#c9652a"/>
+    <ellipse cx="0" cy="0" rx="140" ry="128" fill="#f28c38"/>
+    <path d="M-40 -122 Q-30 -90 -38 -70 M0 -128 V-78 M40 -122 Q30 -90 38 -70" stroke="#c9652a" stroke-width="12" stroke-linecap="round" fill="none"/>
+    <ellipse cx="-52" cy="-6" rx="34" ry="40" fill="#fff6b0"/>
+    <ellipse cx="52" cy="-6" rx="34" ry="40" fill="#fff6b0"/>
+    <ellipse cx="-66" cy="12" rx="11" ry="27" fill="#111"/>
+    <ellipse cx="38" cy="12" rx="11" ry="27" fill="#111"/>
+    <path d="M-16 44 H16 L0 62 Z" fill="#ff9fb5" stroke="#ff9fb5" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M0 64 Q-14 84 -30 76 M0 64 Q14 84 30 76" stroke="#7a3d14" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <path d="M-60 52 L-150 40 M-60 66 L-148 78 M60 52 L150 40 M60 66 L148 78" stroke="#f3e9d8" stroke-width="7" stroke-linecap="round"/>
+  </g>
+  <!-- mouse -->
+  <g transform="translate(146 384) scale(1.22)">
+    <path d="M40 30 Q100 60 90 0 Q84 -30 112 -36" stroke="#e7a8b8" stroke-width="10" stroke-linecap="round" fill="none"/>
+    <circle cx="-44" cy="-44" r="36" fill="#c9c4cf"/>
+    <circle cx="44" cy="-44" r="36" fill="#c9c4cf"/>
+    <circle cx="-44" cy="-44" r="22" fill="#f3a6b8"/>
+    <circle cx="44" cy="-44" r="22" fill="#f3a6b8"/>
+    <ellipse cx="0" cy="8" rx="62" ry="56" fill="#c9c4cf"/>
+    <circle cx="-22" cy="0" r="12" fill="#111"/>
+    <circle cx="26" cy="0" r="12" fill="#111"/>
+    <circle cx="-18" cy="-4" r="4" fill="#fff"/>
+    <circle cx="30" cy="-4" r="4" fill="#fff"/>
+    <circle cx="2" cy="30" r="11" fill="#ff7f9f"/>
   </g>
 </svg>
