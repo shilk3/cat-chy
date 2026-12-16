@@ -8,7 +8,7 @@ export const MOUSE_SPEED = 5; // cells per second
 const CATNIP_DURATION = 5;
 const CATCH_RADIUS = 0.45; // in cells
 const SCENT_RANGE = 5; // prowlers notice the mouse within this many steps
-const VISION_RADIUS = 2.6; // fog mode
+const VISION_RADIUS = 2.6; // spotlight fog
 
 export type CatKind = 'chaser' | 'ambusher' | 'prowler';
 const CAT_ORDER: CatKind[] = ['chaser', 'prowler', 'ambusher'];
@@ -57,6 +57,7 @@ export interface Game {
   /** Per-cell wall bitmask (like maze.walls) of mouse holes: walls only the mouse can pass. */
   mouseHoles: Uint8Array;
   dizzyUntil: number;
+  /** Spotlight fog: cells seen so far. Classic fog: cells walked through. */
   seen: Uint8Array;
   phase: Phase;
   phaseTime: number; // time spent in current phase
@@ -107,7 +108,7 @@ export function newGame(settings: Settings, daily = false, fit?: { w: number; h:
 
 export function startLevel(g: Game) {
   // Daily runs use fixed settings so everyone plays the same mazes.
-  const s = g.daily ? { cats: 2, speed: 'normal' as const, size: 'medium' as const, fog: g.settings.fog } : g.settings;
+  const s = g.daily ? { cats: 2, speed: 'slow' as const, size: 'medium' as const, fog: g.settings.fog } : g.settings;
   g.rng = mulberry32(g.baseSeed + g.level * 7919);
   const [cols, rows] =
     s.size !== 'fit' ? MAZE_SIZES[s.size] : g.fit ? fitMazeSize(g.fit.w, g.fit.h) : MAZE_SIZES.large;
@@ -347,13 +348,19 @@ function catArrive(g: Game, cat: Cat, distCache: Map<number, Int16Array>, mouseD
 }
 
 export function isVisible(g: Game, cx: number, cy: number): boolean {
-  if (!g.settings.fog) return true;
+  if (g.settings.fog !== 'spotlight') return true; // classic keeps cats and pickups visible
   const p = moverPos(g.mouse);
   return Math.hypot(cx - p.x, cy - p.y) <= VISION_RADIUS;
 }
 
 function updateSeen(g: Game) {
-  if (!g.settings.fog) return;
+  if (g.settings.fog === 'off') return;
+  if (g.settings.fog === 'classic') {
+    const m = g.mouse;
+    g.seen[idx(g.maze, m.x, m.y)] = 1;
+    if (m.t > 0) g.seen[idx(g.maze, m.tx, m.ty)] = 1; // reveal as you step in
+    return;
+  }
   const p = moverPos(g.mouse);
   const r = Math.ceil(VISION_RADIUS);
   for (let y = Math.floor(p.y) - r; y <= Math.ceil(p.y) + r; y++) {

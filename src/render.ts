@@ -56,9 +56,20 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
   ctx.save();
   ctx.translate(ox, oy);
 
+  const classic = g.settings.fog === 'classic';
   board(() => {
     ctx.fillStyle = COLORS.floor;
     ctx.fillRect(0, 0, cols * cell, rows * cell);
+    if (classic) {
+      // Classic fog: unexplored spaces are dark.
+      ctx.fillStyle = COLORS.fog;
+      for (let i = 0; i < g.seen.length; i++) {
+        if (g.seen[i]) continue;
+        const x = i % cols;
+        const y = (i - x) / cols;
+        ctx.fillRect(x * cell - 0.5, y * cell - 0.5, cell + 1, cell + 1);
+      }
+    }
     ctx.fillStyle = COLORS.exit;
     ctx.globalAlpha = 0.35 + 0.25 * Math.sin(time * 4);
     ctx.fillRect(g.exit.x * cell, g.exit.y * cell, cell, cell);
@@ -84,13 +95,17 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
   ctx.strokeStyle = COLORS.wall;
   ctx.lineWidth = Math.max(2, cell * 0.12);
   ctx.lineCap = 'round';
+  // Classic fog shows only walls touching explored spaces (and the outer edge).
+  const explored = (x: number, y: number) => !classic || !!g.seen[idx(g.maze, x, y)];
+  const shown = (x: number, y: number, d: number) =>
+    explored(x, y) || (d === 0 ? y === 0 || explored(x, y - 1) : d === 3 ? x === 0 || explored(x - 1, y) : true);
   ctx.beginPath();
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const px = x * cell;
       const py = y * cell;
-      if (hasWall(g.maze, x, y, 0)) { ctx.moveTo(px, py); ctx.lineTo(px + cell, py); }
-      if (hasWall(g.maze, x, y, 3)) { ctx.moveTo(px, py); ctx.lineTo(px, py + cell); }
+      if (hasWall(g.maze, x, y, 0) && shown(x, y, 0)) { ctx.moveTo(px, py); ctx.lineTo(px + cell, py); }
+      if (hasWall(g.maze, x, y, 3) && shown(x, y, 3)) { ctx.moveTo(px, py); ctx.lineTo(px, py + cell); }
       if (x === cols - 1 && hasWall(g.maze, x, y, 1)) { ctx.moveTo(px + cell, py); ctx.lineTo(px + cell, py + cell); }
       if (y === rows - 1 && hasWall(g.maze, x, y, 2)) { ctx.moveTo(px, py + cell); ctx.lineTo(px + cell, py + cell); }
     }
@@ -101,13 +116,13 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const bits = g.mouseHoles[idx(g.maze, x, y)];
-      if (bits & 2) drawMouseHole(ctx, x, y, 1, cell);
-      if (bits & 4) drawMouseHole(ctx, x, y, 2, cell);
+      if (bits & 2 && (explored(x, y) || explored(x + 1, y))) drawMouseHole(ctx, x, y, 1, cell);
+      if (bits & 4 && (explored(x, y) || explored(x, y + 1))) drawMouseHole(ctx, x, y, 2, cell);
     }
   }
 
   // Fog of war
-  if (g.settings.fog) {
+  if (g.settings.fog === 'spotlight') {
     const mp = moverPos(g.mouse);
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {

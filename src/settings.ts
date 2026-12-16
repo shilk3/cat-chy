@@ -1,4 +1,4 @@
-export type Speed = 'slow' | 'normal' | 'fast';
+export type Speed = 'slowest' | 'slower' | 'slow' | 'normal' | 'fast';
 /** 'fit' sizes the maze to the window (offered on computers). */
 export type Size = 'small' | 'medium' | 'large' | 'fit';
 
@@ -8,15 +8,22 @@ export type Size = 'small' | 'medium' | 'large' | 'fit';
  */
 export type Movement = 'step' | 'run';
 
+/**
+ * off: the whole maze is visible. spotlight: you see a circle around the
+ * mouse and places you've been are dimmed. classic: the maze is hidden and
+ * only spaces the mouse has walked through (with their walls) are revealed.
+ */
+export type Fog = 'off' | 'spotlight' | 'classic';
+
 export interface Settings {
   movement: Movement;
   cats: number; // starting cat count, 1–4
   speed: Speed;
   size: Size;
-  fog: boolean;
+  fog: Fog;
 }
 
-export const DEFAULT_SETTINGS: Settings = { movement: 'step', cats: 2, speed: 'normal', size: 'medium', fog: false };
+export const DEFAULT_SETTINGS: Settings = { movement: 'step', cats: 2, speed: 'slow', size: 'medium', fog: 'off' };
 
 export const MAZE_SIZES: Record<Exclude<Size, 'fit'>, [number, number]> = {
   small: [9, 13],
@@ -39,15 +46,23 @@ export function fitMazeSize(w: number, h: number): [number, number] {
 }
 
 /** Cat speed as a fraction of the mouse's speed. */
-export const CAT_SPEED: Record<Speed, number> = { slow: 0.5, normal: 0.62, fast: 0.76 };
+export const CAT_SPEED: Record<Speed, number> = { slowest: 0.3, slower: 0.4, slow: 0.5, normal: 0.62, fast: 0.76 };
 
-const KEY = 'catchy.settings.v1';
+const KEY = 'catchy.settings.v2';
+const OLD_KEY = 'catchy.settings.v1';
 const BEST_KEY = 'catchy.best.v1';
 
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    // v1: fog was on/off, and the old default speed is now one step faster
+    // than the new default, so take the new default speed.
+    const old = localStorage.getItem(OLD_KEY);
+    if (old) {
+      const { speed: _speed, fog, ...rest } = JSON.parse(old);
+      return { ...DEFAULT_SETTINGS, ...rest, fog: fog ? 'spotlight' : 'off' };
+    }
   } catch {
     /* ignore */
   }

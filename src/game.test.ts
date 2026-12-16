@@ -120,3 +120,18 @@ describe('movement modes', () => {
     expect(g.mouse.x).toBeGreaterThanOrEqual(x + 2);
   });
 });
+
+describe('classic fog', () => {
+  it('starts with only the starting space revealed and grows a trail as the mouse walks', () => {
+    const g = newGame({ ...DEFAULT_SETTINGS, fog: 'classic', cats: 1 });
+    g.cats = [];
+    update(g, 1 / 60);
+    expect(g.seen.reduce((n, v) => n + v, 0)).toBe(1);
+    const d = ([1, 2] as Dir[]).find((dir) => canMove(g.maze, 0, 0, dir))!;
+    g.phase = 'playing';
+    steer(g, d);
+    hold(g, d);
+    for (let i = 0; i < 60; i++) update(g, 1 / 60);
+    expect(g.seen.reduce((n, v) => n + v, 0)).toBeGreaterThanOrEqual(3);
+  });
+});

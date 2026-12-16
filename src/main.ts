@@ -30,7 +30,10 @@ function resize() {
   canvas.height = Math.round(r.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
-window.addEventListener('resize', resize);
+// Track the stage itself: it changes size when the window does, and also
+// when the d-pad shows or hides around menus.
+const stageObserver = new ResizeObserver(resize);
+stageObserver.observe(stage);
 resize();
 
 function seg<T extends string | number | boolean>(
@@ -64,12 +67,14 @@ function showMenu() {
     <div class="settings">
       ${seg('Movement', 'movement', [['step', 'Step (hold to run)'], ['run', 'Run to wall']])}
       ${seg('Cats', 'cats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']])}
-      ${seg('Cat speed', 'speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']])}
+      ${seg('Cat speed', 'speed', [
+        ['slowest', 'Slowest'], ['slower', 'Slower'], ['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast'],
+      ])}
       ${seg('Maze size', 'size', [
         ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large'],
         ...(isComputer ? [['fit', 'Fit screen'] as [string, string]] : []),
       ])}
-      ${seg('Fog of war', 'fog', [[false, 'Off'], [true, 'On']])}
+      ${seg('Fog of war', 'fog', [['off', 'Off'], ['spotlight', 'Spotlight'], ['classic', 'Classic']])}
     </div>
     <div class="legend">
       <span><i style="background:${CAT_COLORS.chaser}"></i>Chaser</span>
