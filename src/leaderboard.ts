@@ -1,33 +1,42 @@
-/** Client for the Daily Maze leaderboard (a Neon Function, see server/). */
+/** Client for the daily leaderboards (a Neon Function, see server/). */
 export const LEADERBOARD_URL = 'https://br-royal-hat-avigb479-leaderboard.compute.c-11.us-east-1.aws.neon.tech/';
 
-export interface Entry { name: string; ms: number }
+/** 'time': fastest Daily Maze escapes. 'points': top scores from regular games. */
+export type BoardKind = 'time' | 'points';
+export interface Entry { name: string; ms?: number; score?: number }
+
+/** A finished run ready to save: a Daily Maze time, or a regular game's points. */
+export type Run =
+  | { kind: 'time'; day: string; ms: number }
+  | { kind: 'points'; day: string; score: number; level: number; speed: string; cats: number };
 
 const ERRORS: Record<string, string> = {
   name: 'Please pick a different nickname: letters, numbers and spaces, up to 12, and nothing rude.',
   'too fast': "That time doesn't look possible, so it wasn't saved.",
+  'bad score': "That score doesn't look possible, so it wasn't saved.",
+  'too slow': 'Scores that high need faster cats to go on the leaderboard.',
   'too many': "You've saved lots of times today. Try again tomorrow!",
   'bad day': 'That Daily Maze is over. Try today\u2019s!',
 };
 
-export async function fetchTop(day: string): Promise<Entry[]> {
-  const res = await fetch(`${LEADERBOARD_URL}?day=${encodeURIComponent(day)}`);
+export async function fetchTop(kind: BoardKind, day: string): Promise<Entry[]> {
+  const res = await fetch(`${LEADERBOARD_URL}?day=${encodeURIComponent(day)}${kind === 'points' ? '&kind=points' : ''}`);
   const data = await res.json();
   if (!data.ok) throw new Error(data.error);
   return data.top;
 }
 
-export async function submitTime(day: string, name: string, ms: number):
+export async function submitRun(run: Run, name: string):
   Promise<{ ok: true; rank: number | null; top: Entry[] } | { ok: false; message: string }> {
   try {
     const res = await fetch(LEADERBOARD_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ day, name, ms }),
+      body: JSON.stringify({ ...run, name }),
     });
     const data = await res.json();
     if (data.ok) return data;
-    return { ok: false, message: ERRORS[data.error] ?? 'Something went wrong saving your time.' };
+    return { ok: false, message: ERRORS[data.error] ?? 'Something went wrong saving that.' };
   } catch {
     return { ok: false, message: "Couldn't reach the leaderboard. Check your connection and try again." };
   }

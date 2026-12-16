@@ -39,6 +39,7 @@ The site will be at `https://<user>.github.io/cat-chy/`.
 - **Mouse holes** can be switched off in settings (the Daily Maze always has them)
 - Settings: cat count, cat speed (five levels from *Slowest* to *Fastest*; *Normal*, the middle, is the default and kid-friendly), maze size (plus **Fit screen** on computers, which shapes the maze to your window), and fog of war: *Spotlight* (a circle of view around the mouse) or *Classic* (the maze is hidden and only spaces you've walked through are revealed, with their walls); mouse holes on or off; and separate toggles to hide cheese, catnip and cats until they are within one square of the mouse
 - **Daily Maze**: one maze, the same for everyone that day, with unlimited retries (getting caught sends you back to the start while the clock keeps running). Finish to put a nickname on the online **fastest-time leaderboard**
+- **Top points leaderboard**: after a regular game, save your score to today's online points board. Scores over 2000 on *Slowest* cats or over 4000 on *Slow* cats can't be saved; the game asks you to beat it again with faster cats
 - Levels get harder over time (more cats, slightly faster), with 3 lives and a saved best score
 
 ## Layout
@@ -52,13 +53,16 @@ The site will be at `https://<user>.github.io/cat-chy/`.
 | `src/main.ts` | Menus, HUD, game loop |
 | `docs/originality-and-store-safety.md` | How we stay clear of IP and App Store problems |
 
-## Daily leaderboard (Neon)
+## Daily leaderboards (Neon)
 
-The leaderboard is a small Neon Function (`server/leaderboard/`) in the Neon
-project **cat-chy**, storing times in the `daily_times` table. It:
+Both leaderboards are one small Neon Function (`server/leaderboard/`) in the Neon
+project **cat-chy**, storing Daily Maze times in `daily_times` and points in
+`daily_scores`. It:
 
 - accepts times only from the GitHub Pages site (and localhost for testing),
 - checks nicknames against a kid-friendly filter (`server/leaderboard/names.ts`),
+- rejects scores above what the levels reached could hold, and big scores on
+  slow cats (limits in `SCORE_CAP`, `src/settings.ts`),
 - rejects impossible times by rebuilding that day's maze with the game's own
   code and computing the fastest possible route,
 - limits each device to 30 submissions a day (stored as a salted hash, never
@@ -72,4 +76,5 @@ Removing an entry (Neon console, SQL editor):
 
 ```sql
 DELETE FROM daily_times WHERE name = 'Bad Name';
+DELETE FROM daily_scores WHERE name = 'Bad Name';
 ```

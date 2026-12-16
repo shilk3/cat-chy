@@ -82,8 +82,8 @@ html, body {
 .settings { text-align: left; margin: 18px 0 8px; }
 .setting { margin: 10px 0; }
 .setting .name { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-.seg { display: flex; background: var(--panel); border-radius: 12px; padding: 3px; }
-.seg button {
+.seg, .tabs { display: flex; background: var(--panel); border-radius: 12px; padding: 3px; }
+.seg button, .tabs button {
   flex: 1;
   border: 0;
   background: transparent;
@@ -92,7 +92,7 @@ html, body {
   border-radius: 9px;
   font-size: 15px;
 }
-.seg button.on { background: var(--text); color: var(--bg); font-weight: 700; }
+.seg button.on, .tabs button.on { background: var(--text); color: var(--bg); font-weight: 700; }
 .legend { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 14px; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
 .big-score { font-size: 48px; font-weight: 800; margin: 4px 0; font-variant-numeric: tabular-nums; }
@@ -138,3 +138,5 @@ html, body {
   #dpad { display: grid; }
   #app.menu-open #dpad { display: none; }
 }
+.tabs { margin: 4px 0 4px; }
+.panel p.note { color: var(--text); }

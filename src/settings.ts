@@ -100,3 +100,28 @@ export function saveBest(score: number) {
     /* ignore */
   }
 }
+
+export const SPEEDS: Speed[] = ['slowest', 'slow', 'normal', 'fast', 'fastest'];
+
+/**
+ * Points leaderboard: on the slower cat speeds, scores above these need to be
+ * earned again with faster cats before they can go on the board.
+ */
+export const SCORE_CAP: Partial<Record<Speed, number>> = { slowest: 2000, slow: 4000 };
+
+/** The most a single level could ever be worth (biggest maze: all cheese, catnip, flag, full time bonus). */
+export const MAX_POINTS_PER_LEVEL = Math.ceil((41 * 41) / 22) * 10 + 25 + 100 + 200;
+
+/** Why a regular game's score can't go on the points leaderboard, or null if it can. */
+export function scoreBlock(score: number, speed: Speed, cats: number): 'no score' | 'no cats' | 'too slow' | null {
+  if (score <= 0) return 'no score';
+  if (cats < 1) return 'no cats';
+  const cap = SCORE_CAP[speed];
+  if (cap !== undefined && score > cap) return 'too slow';
+  return null;
+}
+
+/** The next faster speed, for "try again with faster cats". */
+export function fasterSpeed(speed: Speed): Speed {
+  return SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + 1)];
+}

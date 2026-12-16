@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings';
+import { DEFAULT_SETTINGS, fasterSpeed, loadSettings, saveSettings, scoreBlock } from './settings';
 
 const store = new Map<string, string>();
 beforeEach(() => {
@@ -32,5 +32,19 @@ describe('settings', () => {
     const s = { ...DEFAULT_SETTINGS, speed: 'slowest' as const, fog: 'classic' as const };
     saveSettings(s);
     expect(loadSettings()).toEqual(s);
+  });
+});
+
+describe('points leaderboard rules', () => {
+  it('sends big slow-cat scores back for faster cats', () => {
+    expect(scoreBlock(1500, 'slowest', 2)).toBe(null);
+    expect(scoreBlock(2001, 'slowest', 2)).toBe('too slow');
+    expect(scoreBlock(3999, 'slow', 1)).toBe(null);
+    expect(scoreBlock(4001, 'slow', 1)).toBe('too slow');
+    expect(scoreBlock(99999, 'normal', 1)).toBe(null);
+    expect(scoreBlock(0, 'normal', 2)).toBe('no score');
+    expect(scoreBlock(100, 'normal', 0)).toBe('no cats');
+    expect(fasterSpeed('slowest')).toBe('slow');
+    expect(fasterSpeed('fastest')).toBe('fastest');
   });
 });
