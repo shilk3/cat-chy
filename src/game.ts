@@ -49,8 +49,10 @@ export interface Game {
   exit: { x: number; y: number };
   mouse: Mover;
   queued: Dir | null;
-  /** Direction the player is holding down right now (step movement), if any. */
+  /** Direction the player is holding down right now, if any. */
   held: Dir | null;
+  /** Set once a press is held long enough: the mouse runs until it hits a wall. */
+  running: boolean;
   cats: Cat[];
   cheese: Set<number>;
   catnip: number | null;
@@ -117,6 +119,7 @@ export function startLevel(g: Game) {
   g.mouse = mover(0, 0, MOUSE_SPEED);
   g.queued = null;
   g.held = null;
+  g.running = false;
   g.seen = new Uint8Array(cols * rows);
   g.dizzyUntil = 0;
   g.levelTime = 0;
@@ -221,6 +224,7 @@ export function steer(g: Game, d: Dir) {
     g.queued = null;
     return;
   }
+  if (m.dir === null) g.running = false;
   g.queued = d;
 }
 
@@ -270,22 +274,25 @@ function mouseArrive(g: Game) {
     // A press (or a turn pressed early) always gets at least one step.
     head(m, g.queued);
     g.queued = null;
-  } else if (g.settings.movement === 'run') {
-    if (m.dir !== null && mouseCanMove(g, m.x, m.y, m.dir)) head(m, m.dir);
-    else stop(m);
   } else if (g.held !== null && mouseCanMove(g, m.x, m.y, g.held)) {
     head(m, g.held);
-  } else if (g.held !== null && m.dir !== null && mouseCanMove(g, m.x, m.y, m.dir)) {
-    // Holding a turn that isn't open yet: keep going until it is.
+  } else if ((g.running || g.held !== null) && m.dir !== null && mouseCanMove(g, m.x, m.y, m.dir)) {
+    // Running, or holding a turn that isn't open yet: keep going.
     head(m, m.dir);
   } else {
     stop(m);
+    g.running = false;
   }
 }
 
-/** Step movement: the direction held down now, or null when released. */
+/** The direction held down now, or null when released. */
 export function hold(g: Game, d: Dir | null) {
   g.held = d;
+}
+
+/** A press was held long enough: run until a wall. */
+export function run(g: Game) {
+  g.running = true;
 }
 
 function catTarget(g: Game, cat: Cat, mouseDist: Int16Array): { x: number; y: number } | null {

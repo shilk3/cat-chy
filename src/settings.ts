@@ -3,12 +3,6 @@ export type Speed = 'slowest' | 'slower' | 'slow' | 'normal' | 'fast';
 export type Size = 'small' | 'medium' | 'large' | 'fit';
 
 /**
- * step: a tap moves one space; holding keeps moving, and letting go stops at
- * the next space. run: the mouse keeps running until it hits a wall.
- */
-export type Movement = 'step' | 'run';
-
-/**
  * off: the whole maze is visible. spotlight: you see a circle around the
  * mouse and places you've been are dimmed. classic: the maze is hidden and
  * only spaces the mouse has walked through (with their walls) are revealed.
@@ -16,14 +10,13 @@ export type Movement = 'step' | 'run';
 export type Fog = 'off' | 'spotlight' | 'classic';
 
 export interface Settings {
-  movement: Movement;
   cats: number; // starting cat count, 1–4
   speed: Speed;
   size: Size;
   fog: Fog;
 }
 
-export const DEFAULT_SETTINGS: Settings = { movement: 'step', cats: 2, speed: 'slow', size: 'medium', fog: 'off' };
+export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'slow', size: 'medium', fog: 'off' };
 
 export const MAZE_SIZES: Record<Exclude<Size, 'fit'>, [number, number]> = {
   small: [9, 13],
@@ -55,7 +48,10 @@ const BEST_KEY = 'catchy.best.v1';
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (raw) {
+      const { movement: _m, ...saved } = JSON.parse(raw); // movement was briefly a setting
+      return { ...DEFAULT_SETTINGS, ...saved };
+    }
     // v1: fog was on/off, and the old default speed is now one step faster
     // than the new default, so take the new default speed.
     const old = localStorage.getItem(OLD_KEY);

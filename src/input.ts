@@ -12,19 +12,28 @@ export interface InputHandlers {
   onDir: (d: Dir) => void;
   /** The direction currently held down, or null when nothing is held. */
   onHold: (d: Dir | null) => void;
+  /** The latest press has been held long enough to mean "run to the wall". */
+  onRun: () => void;
   onPause: () => void;
 }
 
 export function bindInput(swipeArea: HTMLElement, dpad: HTMLElement, h: InputHandlers) {
   // Every held source (a key, a d-pad button, a finger) in press order; the
   // most recent one wins, and releasing it falls back to the one before.
-  const held: { src: string; d: Dir }[] = [];
+  // A quick press moves one space; holding it past HOLD_MS means run.
+  const HOLD_MS = 200;
+  const held: { src: string; d: Dir; id: number }[] = [];
+  let pressId = 0;
   const press = (src: string, d: Dir) => {
     const i = held.findIndex((x) => x.src === src);
     if (i >= 0) held.splice(i, 1);
-    held.push({ src, d });
+    const id = ++pressId;
+    held.push({ src, d, id });
     h.onDir(d);
     h.onHold(d);
+    setTimeout(() => {
+      if (held.some((x) => x.id === id)) h.onRun();
+    }, HOLD_MS);
   };
   const release = (src: string) => {
     const i = held.findIndex((x) => x.src === src);

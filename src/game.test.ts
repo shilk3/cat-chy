@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Game, hold, mouseCanMove, mover, newGame, steer, update } from './game';
+import { type Game, hold, mouseCanMove, mover, newGame, run as startRun, steer, update } from './game';
 import { type Dir, DX, DY, canMove, distanceMap, idx } from './maze';
 import { DEFAULT_SETTINGS, fitMazeSize } from './settings';
 
@@ -73,19 +73,20 @@ describe('game', () => {
   });
 });
 
-describe('movement modes', () => {
-  // Put the mouse at the start of a straight corridor at least 3 cells long.
-  function corridorGame(movement: 'step' | 'run') {
+describe('movement', () => {
+  // Put the mouse at the start of a straight corridor at least 4 cells long.
+  function corridorGame() {
     for (let seed = 0; seed < 50; seed++) {
-      const g = newGame({ ...DEFAULT_SETTINGS, movement, cats: 1 });
+      const g = newGame({ ...DEFAULT_SETTINGS, cats: 1 });
       g.cats = [];
       g.phase = 'playing';
       for (let y = 0; y < g.maze.rows; y++) {
-        for (let x = 0; x + 3 < g.maze.cols; x++) {
-          if ([0, 1, 2].every((i) => canMove(g.maze, x + i, y, 1)) && !(x === g.exit.x && y === g.exit.y)) {
+        for (let x = 0; x + 4 < g.maze.cols; x++) {
+          if ([0, 1, 2, 3].every((i) => canMove(g.maze, x + i, y, 1)) && !(x + 4 >= g.exit.x && y === g.exit.y)) {
             g.mouse = mover(x, y, 5);
             g.cheese.clear();
             g.catnip = null;
+            g.mouseHoles.fill(0);
             return { g, x, y };
           }
         }
@@ -93,31 +94,40 @@ describe('movement modes', () => {
     }
     throw new Error('no corridor');
   }
+  const frames = (g: Game, n: number) => { for (let i = 0; i < n; i++) update(g, 1 / 60); };
 
-  it('step: a tap moves exactly one space', () => {
-    const { g, x } = corridorGame('step');
+  it('a quick tap or swipe moves exactly one space', () => {
+    const { g, x } = corridorGame();
     steer(g, 1);
     hold(g, 1);
-    update(g, 1 / 60);
-    hold(g, null); // released straight away
-    for (let i = 0; i < 60; i++) update(g, 1 / 60);
+    frames(g, 3);
+    hold(g, null); // released before it counts as a hold
+    frames(g, 60);
     expect(g.mouse.x).toBe(x + 1);
     expect(g.mouse.dir).toBe(null);
   });
 
-  it('step: holding keeps moving', () => {
-    const { g, x } = corridorGame('step');
+  it('holding runs to the wall, even after letting go', () => {
+    const { g, x, y } = corridorGame();
     steer(g, 1);
     hold(g, 1);
-    for (let i = 0; i < 30; i++) update(g, 1 / 60); // 0.5s at 5 cells/s
-    expect(g.mouse.x).toBeGreaterThanOrEqual(x + 2);
+    frames(g, 12); // ~200 ms
+    startRun(g);
+    hold(g, null);
+    frames(g, 300);
+    let wall = x;
+    while (canMove(g.maze, wall, y, 1)) wall++;
+    expect(g.mouse.x).toBe(wall);
+    expect(g.mouse.dir).toBe(null);
+    expect(g.running).toBe(false);
   });
 
-  it('run: a tap runs on past one space', () => {
-    const { g, x } = corridorGame('run');
-    steer(g, 1);
-    for (let i = 0; i < 30; i++) update(g, 1 / 60);
-    expect(g.mouse.x).toBeGreaterThanOrEqual(x + 2);
+  it('a tap after stopping is a single step again', () => {
+    const { g, x } = corridorGame();
+    startRun(g);
+    steer(g, 1); // stopped, so this press is a step
+    frames(g, 60);
+    expect(g.mouse.x).toBe(x + 1);
   });
 });
 

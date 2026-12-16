@@ -35,7 +35,7 @@ The site will be at `https://<user>.github.io/cat-chy/`.
   - **Ambusher** (blue) cuts you off where you're heading
 - **Mouse holes**: gaps in some walls that only the mouse fits through. Steer into one like an open passage; cats have to go the long way round
 - Cheese for points, and **catnip** that makes the cats dizzy and harmless for 5 seconds
-- **Movement**: *Step* (default) moves one space per tap and keeps going while you hold; *Run to wall* keeps running until a wall. Either way you can press a turn early and it's taken at the next opening
+- **Movement**: a quick tap or swipe moves one space; swipe-and-hold (or hold a key or pad button) and the mouse runs until it hits a wall. While running, a swipe in a new direction takes that turn at the next opening
 - Settings: cat count, cat speed (five levels from *Slowest* to *Fast*; *Slow* is the default, kid-friendly), maze size (plus **Fit screen** on computers, which shapes the maze to your window), and fog of war: *Spotlight* (a circle of view around the mouse) or *Classic* (the maze is hidden and only spaces you've walked through are revealed, with their walls)
 - **Daily Maze**: the same seeded mazes for everyone that day
 - Levels get harder over time (more cats, slightly faster), with 3 lives and a saved best score

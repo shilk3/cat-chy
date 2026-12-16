@@ -1,6 +1,6 @@
 import './style.css';
 import type { Dir } from './maze';
-import { CAT_COLORS, type Game, hold, newGame, steer, update } from './game';
+import { CAT_COLORS, type Game, hold, newGame, run, steer, update } from './game';
 import { bindInput } from './input';
 import { render, shouldTranspose } from './render';
 import { type Settings, loadBest, loadSettings, saveBest, saveSettings } from './settings';
@@ -65,7 +65,6 @@ function showMenu() {
     <button class="btn" data-act="play">Play</button>
     <button class="btn secondary" data-act="daily">Daily Maze</button>
     <div class="settings">
-      ${seg('Movement', 'movement', [['step', 'Step (hold to run)'], ['run', 'Run to wall']])}
       ${seg('Cats', 'cats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']])}
       ${seg('Cat speed', 'speed', [
         ['slowest', 'Slowest'], ['slower', 'Slower'], ['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast'],
@@ -82,7 +81,7 @@ function showMenu() {
       <span><i style="background:${CAT_COLORS.ambusher}"></i>Ambusher</span>
       <span><i style="background:#7bd389"></i>Catnip</span>
     </div>
-    <p style="margin-top:14px;font-size:13px">Best: ${loadBest()} · Arrows/WASD, swipe, or the pad</p>
+    <p style="margin-top:14px;font-size:13px">Best: ${loadBest()} · Tap or swipe to step, hold to run</p>
   `);
 }
 
@@ -154,6 +153,7 @@ const toBoard = (d: Dir): Dir => (shouldTranspose(cssW, cssH) ? ((3 - d) as Dir)
 bindInput(stage, document.getElementById('dpad')!, {
   onDir: (d) => { if (game && !paused) steer(game, toBoard(d)); },
   onHold: (d) => { if (game) hold(game, d === null ? null : toBoard(d)); },
+  onRun: () => { if (game && !paused) run(game); },
   onPause: () => (paused ? game && game.phase !== 'gameOver' && (paused = false, hideOverlay()) : showPause()),
 });
 
