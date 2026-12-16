@@ -56,7 +56,7 @@ function showMenu() {
   paused = true;
   showOverlay(`
     <h1>Cat<span>-chy</span></h1>
-    <p>Get the mouse to the flag. Don't get caught.</p>
+    <p>Get the mouse to the flag. Hide in mouse holes: cats can't get in.</p>
     <button class="btn" data-act="play">Play</button>
     <button class="btn secondary" data-act="daily">Daily Maze</button>
     <div class="settings">
@@ -71,7 +71,7 @@ function showMenu() {
       <span><i style="background:${CAT_COLORS.ambusher}"></i>Ambusher</span>
       <span><i style="background:#7bd389"></i>Catnip</span>
     </div>
-    <p style="margin-top:14px;font-size:13px">Best: ${loadBest()} · Arrows/WASD, swipe, or the pad · F for full screen</p>
+    <p style="margin-top:14px;font-size:13px">Best: ${loadBest()} · Arrows/WASD, swipe, or the pad</p>
   `);
 }
 
@@ -100,6 +100,7 @@ function showGameOver(g: Game) {
 }
 
 function start(daily: boolean) {
+  enterFullscreen();
   game = newGame(settings, daily);
   paused = false;
   hideOverlay();
@@ -122,28 +123,32 @@ overlay.addEventListener('click', (e) => {
   switch (btn.dataset.act) {
     case 'play': start(false); break;
     case 'daily': start(true); break;
-    case 'resume': paused = false; hideOverlay(); break;
+    case 'resume': enterFullscreen(); paused = false; hideOverlay(); break;
     case 'menu': game = null; showMenu(); break;
   }
 });
 
-const fsBtn = document.getElementById('fs-btn')!;
+// On a computer (mouse/trackpad), go fullscreen automatically when play
+// starts or resumes. Browsers only allow this right after a click or key
+// press, so it can't happen on page load. Phones keep the normal view
+// (iPhone Safari has no fullscreen; Add to Home Screen gives that look).
+const isComputer = matchMedia('(pointer: fine) and (hover: hover)').matches;
+function enterFullscreen() {
+  if (!isComputer || !document.fullscreenEnabled || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* refused */ });
+}
 function toggleFullscreen() {
   if (!document.fullscreenEnabled) return;
-  const req = document.fullscreenElement
-    ? document.exitFullscreen()
-    : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-  req.catch(() => { /* refused, e.g. not from a user gesture */ });
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
 }
-if (!document.fullscreenEnabled) fsBtn.hidden = true; // e.g. iPhone Safari
-fsBtn.addEventListener('click', toggleFullscreen);
+// Esc leaves fullscreen (the browser handles that key), so pause the game.
 document.addEventListener('fullscreenchange', () => {
-  fsBtn.textContent = document.fullscreenElement ? '⤡' : '⛶';
-  fsBtn.setAttribute('aria-label', document.fullscreenElement ? 'Exit full screen' : 'Full screen');
+  if (!document.fullscreenElement && game && !paused) showPause();
 });
 
 document.getElementById('pause-btn')!.addEventListener('click', () => {
-  if (paused && game && game.phase !== 'gameOver') { paused = false; hideOverlay(); } else showPause();
+  if (paused && game && game.phase !== 'gameOver') { enterFullscreen(); paused = false; hideOverlay(); } else showPause();
 });
 
 document.addEventListener('visibilitychange', () => {

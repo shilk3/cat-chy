@@ -74,8 +74,11 @@ export function generateMaze(cols: number, rows: number, rng: Rng, loopChance = 
   return m;
 }
 
-/** BFS step-distance from (sx, sy) to every cell; -1 = unreachable. */
-export function distanceMap(m: Maze, sx: number, sy: number): Int16Array {
+/**
+ * BFS step-distance from (sx, sy) to every cell; -1 = unreachable.
+ * Cells marked in `blocked` can't be passed through (the start always counts).
+ */
+export function distanceMap(m: Maze, sx: number, sy: number, blocked?: Uint8Array): Int16Array {
   const dist = new Int16Array(m.cols * m.rows).fill(-1);
   const queue = new Int32Array(m.cols * m.rows);
   let head = 0;
@@ -90,7 +93,7 @@ export function distanceMap(m: Maze, sx: number, sy: number): Int16Array {
     for (const d of ALL_DIRS) {
       if (!canMove(m, x, y, d)) continue;
       const n = idx(m, x + DX[d], y + DY[d]);
-      if (dist[n] === -1) {
+      if (dist[n] === -1 && !blocked?.[n]) {
         dist[n] = dist[c] + 1;
         queue[tail++] = n;
       }

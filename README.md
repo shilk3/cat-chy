@@ -16,7 +16,9 @@ npm run build    # static site in dist/
 ```
 
 Controls: arrow keys or WASD, swipe on the maze, or the on-screen pad on touch
-devices. P or Esc pauses, F toggles full screen. On wide screens the maze is
+devices. P pauses. On a computer the game goes fullscreen when you press Play
+(browsers only allow that after a click); Esc leaves fullscreen and pauses, and
+Resume returns to it. F toggles fullscreen manually. On wide screens the maze is
 drawn sideways to fill the window (same maze, so daily mazes match everywhere).
 
 ## Deploying to GitHub Pages
@@ -33,6 +35,7 @@ The site will be at `https://<user>.github.io/cat-chy/`.
   - **Chaser** (orange) heads straight for you
   - **Prowler** (purple) wanders until it catches your scent
   - **Ambusher** (blue) cuts you off where you're heading
+- **Mouse holes**: safe spots (your starting spot is one). Cats can't get in and lose your scent while you hide
 - Cheese for points, and **catnip** that makes the cats dizzy and harmless for 5 seconds
 - Settings: cat count, cat speed, maze size, and fog of war
 - **Daily Maze**: the same seeded mazes for everyone that day

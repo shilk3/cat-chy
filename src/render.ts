@@ -1,4 +1,4 @@
-import { CAT_COLORS, type Cat, type Game, isDizzy, isVisible, moverPos } from './game';
+import { CAT_COLORS, type Cat, type Game, inHole, isDizzy, isVisible, moverPos } from './game';
 import { hasWall, idx } from './maze';
 
 const COLORS = {
@@ -65,6 +65,15 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
   });
   ctx.globalAlpha = 1;
   drawFlag(ctx, sx(g.exit.x, g.exit.y), sy(g.exit.x, g.exit.y), cell);
+
+  // Mouse holes (drawn upright on screen, whichever way the board is turned)
+  const safe = inHole(g);
+  for (let i = 0; i < g.holes.length; i++) {
+    if (!g.holes[i]) continue;
+    const x = i % cols;
+    const y = (i - x) / cols;
+    drawHole(ctx, sx(x, y), sy(x, y), cell, safe && moverCellIs(g, i), time);
+  }
 
   // Pickups
   for (const c of g.cheese) {
@@ -147,6 +156,36 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
     ctx.fillStyle = '#fff';
     ctx.fillText(banner, w / 2, h / 2);
   }
+}
+
+function moverCellIs(g: Game, i: number) {
+  const m = g.mouse;
+  const x = m.t < 0.5 ? m.x : m.tx;
+  const y = m.t < 0.5 ? m.y : m.ty;
+  return y * g.maze.cols + x === i;
+}
+
+function drawHole(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, occupied: boolean, t: number) {
+  const w = s * 0.62;
+  const h = s * 0.62;
+  const base = y + s * 0.36;
+  const arch = (inset: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x - w / 2 + inset, base);
+    ctx.lineTo(x - w / 2 + inset, base - h + w / 2);
+    ctx.arc(x, base - h + w / 2, w / 2 - inset, Math.PI, 0);
+    ctx.lineTo(x + w / 2 - inset, base);
+    ctx.closePath();
+  };
+  // Wooden rim, dark inside.
+  ctx.fillStyle = occupied ? COLORS.exit : '#8a6a4a';
+  if (occupied) ctx.globalAlpha = 0.7 + 0.3 * Math.sin(t * 6);
+  arch(0);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#0d0a12';
+  arch(s * 0.07);
+  ctx.fill();
 }
 
 function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {

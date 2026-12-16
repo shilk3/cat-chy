@@ -17,7 +17,7 @@ export const MAZE_SIZES: Record<Size, [number, number]> = {
 };
 
 /** Cat speed as a fraction of the mouse's speed. */
-export const CAT_SPEED: Record<Speed, number> = { slow: 0.6, normal: 0.74, fast: 0.88 };
+export const CAT_SPEED: Record<Speed, number> = { slow: 0.5, normal: 0.62, fast: 0.76 };
 
 const KEY = 'catchy.settings.v1';
 const BEST_KEY = 'catchy.best.v1';

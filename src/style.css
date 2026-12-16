@@ -34,8 +34,7 @@ html, body {
 .hud-item { display: flex; flex-direction: column; line-height: 1.1; }
 .hud-item .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 #hud-lives { color: #ff7f9f; letter-spacing: 2px; }
-#fs-btn { margin-left: auto; }
-#fs-btn[hidden] + #pause-btn { margin-left: auto; }
+#pause-btn { margin-left: auto; }
 .hud-btn {
   background: var(--panel);
   color: var(--text);

@@ -6,7 +6,8 @@ import { CAT_SPEED, MAZE_SIZES, type Settings } from './settings';
 
 export const MOUSE_SPEED = 5; // cells per second
 const CATNIP_DURATION = 5;
-const CATCH_RADIUS = 0.55; // in cells
+const CATCH_RADIUS = 0.45; // in cells
+const SCENT_RANGE = 5; // prowlers notice the mouse within this many steps
 const VISION_RADIUS = 2.6; // fog mode
 
 export type CatKind = 'chaser' | 'ambusher' | 'prowler';
@@ -49,6 +50,8 @@ export interface Game {
   cats: Cat[];
   cheese: Set<number>;
   catnip: number | null;
+  /** Mouse holes: cats can't enter, and lose the mouse's scent while it's inside. */
+  holes: Uint8Array;
   dizzyUntil: number;
   seen: Uint8Array;
   phase: Phase;
@@ -114,10 +117,11 @@ export function startLevel(g: Game) {
   const fromStart = distanceMap(g.maze, 0, 0);
   const maxD = Math.max(...fromStart);
   const exitIdx = idx(g.maze, g.exit.x, g.exit.y);
+  g.holes = placeHoles(g, fromStart, exitIdx);
 
   // Cats spawn far from the mouse.
   const far: number[] = [];
-  fromStart.forEach((d, i) => { if (d >= maxD * 0.55 && i !== exitIdx) far.push(i); });
+  fromStart.forEach((d, i) => { if (d >= maxD * 0.55 && i !== exitIdx && !g.holes[i]) far.push(i); });
   const catCount = Math.min(6, s.cats + Math.floor((g.level - 1) / 2));
   const speedFactor = Math.min(0.95, CAT_SPEED[s.speed] + (g.level - 1) * 0.02);
   g.cats = [];
@@ -129,14 +133,14 @@ export function startLevel(g: Game) {
       ...mover(x, y, MOUSE_SPEED * speedFactor),
       kind: CAT_ORDER[i % CAT_ORDER.length],
       spawnX: x, spawnY: y,
-      releaseAt: 1 + i * 2,
+      releaseAt: 3 + i * 3,
     });
   }
 
   // Cheese sprinkled around; one catnip.
   g.cheese = new Set();
   const free: number[] = [];
-  fromStart.forEach((d, i) => { if (d > 2 && i !== exitIdx) free.push(i); });
+  fromStart.forEach((d, i) => { if (d > 2 && i !== exitIdx && !g.holes[i]) free.push(i); });
   const cheeseCount = Math.round((cols * rows) / 22);
   for (let i = 0; i < cheeseCount && free.length; i++) {
     g.cheese.add(free.splice(randInt(g.rng, free.length), 1)[0]);
@@ -144,6 +148,45 @@ export function startLevel(g: Game) {
   g.catnip = free.length ? free.splice(randInt(g.rng, free.length), 1)[0] : null;
 
   setPhase(g, 'ready');
+}
+
+/**
+ * The mouse's home (start cell) is a hole, plus a few more spread around the
+ * maze, preferring dead ends so they never cut off a corridor for the cats.
+ */
+function placeHoles(g: Game, fromStart: Int16Array, exitIdx: number): Uint8Array {
+  const m = g.maze;
+  const holes = new Uint8Array(m.cols * m.rows);
+  holes[0] = 1;
+  const want = Math.max(2, Math.round((m.cols * m.rows) / 60));
+  const isDeadEnd = (i: number) => {
+    const x = i % m.cols;
+    const y = (i - x) / m.cols;
+    return ALL_DIRS.filter((d) => canMove(m, x, y, d)).length === 1;
+  };
+  const candidates: number[] = [];
+  fromStart.forEach((d, i) => { if (d >= 4 && i !== exitIdx && isDeadEnd(i)) candidates.push(i); });
+  const chosen = [0];
+  const cellDist = (a: number, b: number) =>
+    Math.abs((a % m.cols) - (b % m.cols)) + Math.abs(Math.floor(a / m.cols) - Math.floor(b / m.cols));
+  for (let n = 0; n < want && candidates.length; n++) {
+    // Farthest-point sampling, with a little randomness, to spread holes out.
+    let best = -1;
+    let bestScore = -1;
+    for (const c of candidates) {
+      const score = Math.min(...chosen.map((h) => cellDist(c, h))) + g.rng() * 2;
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    chosen.push(best);
+    holes[best] = 1;
+    candidates.splice(candidates.indexOf(best), 1);
+  }
+  return holes;
+}
+
+export function inHole(g: Game): boolean {
+  const c = nearestCell(g.mouse);
+  return g.holes[idx(g.maze, c.x, c.y)] === 1;
 }
 
 function resetPositions(g: Game) {
@@ -230,6 +273,7 @@ function mouseArrive(g: Game) {
 }
 
 function catTarget(g: Game, cat: Cat, mouseDist: Int16Array): { x: number; y: number } | null {
+  if (inHole(g)) return null; // safe: the cats lose the scent
   const mc = nearestCell(g.mouse);
   const here = idx(g.maze, cat.x, cat.y);
   switch (cat.kind) {
@@ -237,7 +281,7 @@ function catTarget(g: Game, cat: Cat, mouseDist: Int16Array): { x: number; y: nu
       return mc;
     case 'prowler':
       // Wanders until it gets the mouse's scent.
-      return mouseDist[here] >= 0 && mouseDist[here] <= 7 ? mc : null;
+      return mouseDist[here] >= 0 && mouseDist[here] <= SCENT_RANGE ? mc : null;
     case 'ambusher': {
       // Heads for where the mouse is going, unless already close.
       if (mouseDist[here] >= 0 && mouseDist[here] <= 3) return mc;
@@ -257,7 +301,8 @@ function catArrive(g: Game, cat: Cat, distCache: Map<number, Int16Array>, mouseD
   if (g.roundTime < cat.releaseAt) return;
   const mz = g.maze;
   const back = cat.dir === null ? null : opposite(cat.dir);
-  let opts = ALL_DIRS.filter((d) => canMove(mz, cat.x, cat.y, d) && d !== back);
+  const open = (d: Dir) => canMove(mz, cat.x, cat.y, d) && !g.holes[idx(mz, cat.x + DX[d], cat.y + DY[d])];
+  let opts = ALL_DIRS.filter((d) => open(d) && d !== back);
   if (!opts.length && back !== null) opts = [back];
   if (!opts.length) return;
 
@@ -270,7 +315,7 @@ function catArrive(g: Game, cat: Cat, distCache: Map<number, Int16Array>, mouseD
   const key = idx(mz, target.x, target.y);
   let dist = distCache.get(key);
   if (!dist) {
-    dist = distanceMap(mz, target.x, target.y);
+    dist = distanceMap(mz, target.x, target.y, g.holes);
     distCache.set(key, dist);
   }
   let best = Infinity;
@@ -350,7 +395,7 @@ export function update(g: Game, dt: number) {
   updateSeen(g);
 
   const mc = nearestCell(g.mouse);
-  const mouseDist = distanceMap(g.maze, mc.x, mc.y);
+  const mouseDist = distanceMap(g.maze, mc.x, mc.y, g.holes);
   const cache = new Map<number, Int16Array>([[idx(g.maze, mc.x, mc.y), mouseDist]]);
   const catMul = isDizzy(g) ? 0.55 : 1;
   for (const cat of g.cats) {
@@ -358,6 +403,7 @@ export function update(g: Game, dt: number) {
     advance(cat, dt, mul, () => catArrive(g, cat, cache, mouseDist));
   }
 
+  if (inHole(g)) return;
   const mp = moverPos(g.mouse);
   for (const cat of g.cats) {
     const cp = moverPos(cat);
