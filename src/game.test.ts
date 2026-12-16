@@ -200,7 +200,7 @@ describe('daily maze', () => {
 
 describe('hide until close', () => {
   it('hides each kind separately until it is within one square', () => {
-    const g = newGame({ ...DEFAULT_SETTINGS, hideCats: true });
+    const g = newGame({ ...DEFAULT_SETTINGS, fog: 'off', hideCats: true });
     g.mouse = mover(5, 5, 5);
     expect(canSee(g, 'cat', 9, 9)).toBe(false);
     expect(canSee(g, 'cat', 6, 6)).toBe(true); // diagonal neighbour

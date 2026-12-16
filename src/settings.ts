@@ -22,7 +22,7 @@ export interface Settings {
   hideCats: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'off', holes: true, hideCheese: false, hideCatnip: false, hideCats: false };
+export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'spotlight', holes: true, hideCheese: false, hideCatnip: false, hideCats: false };
 
 export const MAZE_SIZES: Record<Exclude<Size, 'fit'>, [number, number]> = {
   small: [9, 13],

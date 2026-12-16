@@ -11,9 +11,10 @@ beforeEach(() => {
 });
 
 describe('settings', () => {
-  it('defaults to Normal cats (the middle speed) and no fog', () => {
+  it('defaults to Normal cats (the middle speed) and Spotlight fog', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
     expect(DEFAULT_SETTINGS.speed).toBe('normal');
+    expect(DEFAULT_SETTINGS.fog).toBe('spotlight');
   });
 
   it('upgrades old saved settings: fog on becomes Spotlight, speed resets to the new default', () => {
