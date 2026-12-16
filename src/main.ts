@@ -87,6 +87,9 @@ function showMenu() {
       ${seg('Fog of war', 'fog', [['off', 'Off'], ['spotlight', 'Spotlight'], ['classic', 'Classic']])}
       ${seg('Mouse holes', 'holes', [[true, 'On'], [false, 'Off']])}
       ${seg('Jumping cats', 'jumpCats', [[false, 'Off'], [true, 'On']])}
+      <div id="jump-freq" ${settings.jumpCats ? '' : 'hidden'}>
+        ${seg('How often cats jump', 'jumpFreq', [['rare', 'Rarely'], ['sometimes', 'Sometimes'], ['often', 'Often']])}
+      </div>
       ${seg('Show cheese', 'hideCheese', [[false, 'Always'], [true, 'When close']])}
       ${seg('Show catnip', 'hideCatnip', [[false, 'Always'], [true, 'When close']])}
       ${seg('Show cats', 'hideCats', [[false, 'Always'], [true, 'When close']])}
@@ -165,6 +168,8 @@ overlay.addEventListener('click', (e) => {
     settings = { ...settings, [key]: val };
     saveSettings(settings);
     segEl.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
+    // Jump frequency only matters with jumping cats on.
+    overlay.querySelector<HTMLElement>('#jump-freq')?.toggleAttribute('hidden', !settings.jumpCats);
     return;
   }
   switch (btn.dataset.act) {

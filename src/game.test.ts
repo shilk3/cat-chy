@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Game, canSee, hold, maxDailyPoints, minDailyMs, mouseCanMove, mover, newGame, run as startRun, steer, update } from './game';
-import { type Dir, DX, DY, canMove, distanceMap, hasWall, idx } from './maze';
+import { type Dir, DX, DY, canMove, distanceMap, idx } from './maze';
 import { DEFAULT_SETTINGS, fitMazeSize } from './settings';
 
 function run(g: Game, seconds: number): boolean {
@@ -231,41 +231,51 @@ describe('daily maze points', () => {
 });
 
 describe('jumping cats', () => {
-  /** Runs a level with the mouse parked at the start until a cat leaps. */
-  function watch(jumpCats: boolean) {
-    const g = newGame({ ...DEFAULT_SETTINGS, cats: 3, size: 'large', holes: false, jumpCats });
-    let crouched = false;
-    let jumped = false;
-    for (let i = 0; i < 60 * 40 && g.phase !== 'caught'; i++) {
+  /** Plays a level with the mouse parked at the start, recording every leap. */
+  function watch(jumpCats: boolean, jumpFreq: 'rare' | 'sometimes' | 'often' = 'often', seconds = 40) {
+    const g = newGame({ ...DEFAULT_SETTINGS, cats: 3, size: 'large', holes: false, jumpCats, jumpFreq });
+    const leaps: number[] = []; // steps from the mouse to each landing spot, at take-off
+    const wasCrouching = new Set<object>();
+    for (let i = 0; i < 60 * seconds && g.phase !== 'caught'; i++) {
+      const flying = new Set(g.cats.filter((c) => c.jumping));
       update(g, 1 / 60);
       if (g.phase === 'ready') continue;
       for (const c of g.cats) {
-        if (c.crouchDir !== null) crouched = true;
-        if (c.jumping) {
-          jumped = true;
-          expect(crouched).toBe(true); // always a warning crouch first
-          const from = { x: c.x, y: c.y };
-          expect(hasWall(g.maze, from.x, from.y, c.dir!)).toBe(true);
+        if (c.crouching) wasCrouching.add(c);
+        if (c.jumping && !flying.has(c)) {
+          expect(wasCrouching.has(c)).toBe(true); // always a warning crouch first
+          wasCrouching.delete(c);
+          const dist = distanceMap(g.maze, g.mouse.x, g.mouse.y);
+          leaps.push(dist[idx(g.maze, c.tx, c.ty)]);
         }
       }
     }
-    return { jumped, caught: g.phase === 'caught' };
+    return leaps;
   }
 
-  it('cats leap over walls only when the option is on', () => {
-    expect(watch(false).jumped).toBe(false);
-    let jumpedOnce = false;
-    for (let i = 0; i < 5 && !jumpedOnce; i++) jumpedOnce = watch(true).jumped;
-    expect(jumpedOnce).toBe(true);
+  it('cats leap to random spots away from the mouse, only when the option is on', () => {
+    expect(watch(false)).toEqual([]);
+    const leaps = watch(true, 'often', 60);
+    expect(leaps.length).toBeGreaterThan(0);
+    for (const d of leaps) expect(d).toBeGreaterThanOrEqual(4); // the mouse may have moved a step
+  });
+
+  it('jumps more often on Often than on Rare', () => {
+    let often = 0;
+    let rare = 0;
+    for (let i = 0; i < 4; i++) {
+      often += watch(true, 'often', 60).length;
+      rare += watch(true, 'rare', 60).length;
+    }
+    expect(often).toBeGreaterThan(rare);
   });
 
   it('the Daily Maze never has jumping cats', () => {
-    const g = newGame({ ...DEFAULT_SETTINGS, jumpCats: true }, true, undefined, '2026-12-16');
-    expect(g.daily).toBe(true);
+    const g = newGame({ ...DEFAULT_SETTINGS, jumpCats: true, jumpFreq: 'often' }, true, undefined, '2026-12-16');
     let jumped = false;
     for (let i = 0; i < 60 * 30 && g.phase !== 'caught'; i++) {
       update(g, 1 / 60);
-      if (g.cats.some((c) => c.crouchDir !== null || c.jumping)) jumped = true;
+      if (g.cats.some((c) => c.crouching || c.jumping)) jumped = true;
     }
     expect(jumped).toBe(false);
   });

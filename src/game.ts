@@ -2,18 +2,17 @@ import {
   type Dir, type Maze, ALL_DIRS, DIR_BIT, DX, DY, canMove, distanceMap, generateMaze, hasWall, idx, inBounds, opposite,
 } from './maze';
 import { type Rng, hashString, mulberry32, pick, randInt } from './rng';
-import { CAT_SPEED, MAZE_SIZES, type Settings, fitMazeSize } from './settings';
+import { CAT_SPEED, JUMP_EVERY, MAZE_SIZES, type Settings, fitMazeSize } from './settings';
 
 export const MOUSE_SPEED = 5; // cells per second
 const CATNIP_DURATION = 5;
 const CATCH_RADIUS = 0.45; // in cells
 const SCENT_RANGE = 5; // prowlers notice the mouse within this many steps
 const VISION_RADIUS = 2.6; // spotlight fog
-/** Jumping cats: they crouch (a warning) before leaping a wall, then rest before the next jump. */
+/** Jumping cats crouch (a warning), then leap through the air to a random spot. */
 const CROUCH_TIME = 0.6;
-const JUMP_COOLDOWN = 8;
-const JUMP_SPEED = 0.75; // leaping a wall is a bit slower than running
-const MIN_JUMP_SAVING = 4; // only jump when it cuts at least this many steps
+const JUMP_TIME = 0.9; // seconds in the air
+const LAND_AWAY = 5; // never land closer than this many steps to the mouse
 
 export type CatKind = 'chaser' | 'ambusher' | 'prowler';
 const CAT_ORDER: CatKind[] = ['chaser', 'prowler', 'ambusher'];
@@ -36,12 +35,12 @@ export interface Cat extends Mover {
   spawnX: number;
   spawnY: number;
   releaseAt: number; // seconds after round start
-  /** Jumping cats: the wall it's crouching to leap, and when it leaps. */
-  crouchDir: Dir | null;
+  /** Jumping cats: crouching to leap, and when it leaps. */
+  crouching: boolean;
   leapAt: number;
-  /** Mid-leap over a wall. */
+  /** In the air, flying from (x, y) to (tx, ty); t is the progress. */
   jumping: boolean;
-  /** No jumping before this (level time, seconds). */
+  /** When it next jumps (round time, seconds); -1 until scheduled on release. */
   nextJumpAt: number;
 }
 
@@ -122,7 +121,7 @@ export function dailySeed(key: string): number {
 /** Personal display choices the Daily Maze keeps; everything else is fixed. */
 type Display = 'fog' | 'hideCheese' | 'hideCatnip' | 'hideCats';
 /** Settings every Daily Maze uses, so everyone plays the same maze. */
-const DAILY: Omit<Settings, Display> = { cats: 2, speed: 'normal', size: 'medium', holes: true, jumpCats: false };
+const DAILY: Omit<Settings, Display> = { cats: 2, speed: 'normal', size: 'medium', holes: true, jumpCats: false, jumpFreq: 'sometimes' };
 
 export function newGame(
   settings: Settings, daily = false, fit?: { w: number; h: number }, day: string = dailyKey(),
@@ -172,7 +171,7 @@ export function startLevel(g: Game) {
       kind: CAT_ORDER[i % CAT_ORDER.length],
       spawnX: x, spawnY: y,
       releaseAt: 3 + i * 3,
-      crouchDir: null, leapAt: 0, jumping: false, nextJumpAt: 0,
+      crouching: false, leapAt: 0, jumping: false, nextJumpAt: -1,
     });
   }
 
@@ -231,7 +230,9 @@ function resetPositions(g: Game) {
   g.dizzyUntil = 0;
   for (const c of g.cats) {
     const speed = c.speed;
-    Object.assign(c, mover(c.spawnX, c.spawnY, speed), { crouchDir: null, jumping: false, nextJumpAt: 0 });
+    Object.assign(c, mover(c.spawnX, c.spawnY, speed), {
+      crouching: false, jumping: false, nextJumpAt: -1,
+    });
   }
 }
 
@@ -358,11 +359,13 @@ function catTarget(g: Game, cat: Cat, mouseDist: Int16Array): { x: number; y: nu
 }
 
 function catArrive(g: Game, cat: Cat, distCache: Map<number, Int16Array>, mouseDist: Int16Array) {
-  if (cat.jumping) {
-    cat.jumping = false;
-    cat.nextJumpAt = g.levelTime + JUMP_COOLDOWN;
-  }
   if (g.roundTime < cat.releaseAt) return;
+  if (jumpsOn(g) && cat.nextJumpAt < 0) cat.nextJumpAt = g.roundTime + nextJumpIn(g);
+  if (jumpsOn(g) && g.roundTime >= cat.nextJumpAt && !isDizzy(g)) {
+    cat.crouching = true;
+    cat.leapAt = g.roundTime + CROUCH_TIME;
+    return;
+  }
   const mz = g.maze;
   const back = cat.dir === null ? null : opposite(cat.dir);
   let opts = ALL_DIRS.filter((d) => canMove(mz, cat.x, cat.y, d) && d !== back);
@@ -393,37 +396,50 @@ function catArrive(g: Game, cat: Cat, distCache: Map<number, Int16Array>, mouseD
       choices.push(d);
     }
   }
-  if (g.settings.jumpCats && !g.daily && g.levelTime >= cat.nextJumpAt) { // never in the Daily Maze
-    // Is there a wall worth leaping? Only if it's a real shortcut to the target.
-    let jump: Dir | null = null;
-    let jumpBest = best - MIN_JUMP_SAVING;
-    for (const d of ALL_DIRS) {
-      const nx = cat.x + DX[d];
-      const ny = cat.y + DY[d];
-      if (!inBounds(mz, nx, ny) || !hasWall(mz, cat.x, cat.y, d)) continue;
-      const v = dist[idx(mz, nx, ny)];
-      if (v >= 0 && v < jumpBest) {
-        jumpBest = v;
-        jump = d;
-      }
-    }
-    if (jump !== null) {
-      cat.crouchDir = jump;
-      cat.leapAt = g.levelTime + CROUCH_TIME;
-      return;
-    }
-  }
   head(cat, pick(g.rng, choices));
 }
 
-/** A crouching cat leaps once its crouch is over. Returns false while it's still crouching. */
-function stepJump(g: Game, cat: Cat): boolean {
-  if (cat.crouchDir === null) return true;
-  if (g.levelTime < cat.leapAt) return false; // still crouching
-  head(cat, cat.crouchDir);
-  cat.crouchDir = null;
+/** Jumping cats are a setting for regular games; never in the Daily Maze. */
+function jumpsOn(g: Game) {
+  return g.settings.jumpCats && !g.daily;
+}
+
+/** Seconds until a cat's next jump: around the chosen frequency, never quite regular. */
+function nextJumpIn(g: Game) {
+  return JUMP_EVERY[g.settings.jumpFreq ?? 'sometimes'] * (0.6 + 0.8 * g.rng());
+}
+
+/**
+ * Crouching and flying cats are handled here rather than walking. Returns
+ * true if the cat should walk as normal this frame.
+ */
+function stepJump(g: Game, cat: Cat, dt: number, mouseDist: Int16Array): boolean {
+  if (cat.jumping) {
+    cat.t += dt / JUMP_TIME;
+    if (cat.t >= 1) { // landed
+      Object.assign(cat, mover(cat.tx, cat.ty, cat.speed));
+      cat.jumping = false;
+      cat.nextJumpAt = g.roundTime + nextJumpIn(g);
+    }
+    return false;
+  }
+  if (!cat.crouching) return true;
+  if (g.roundTime < cat.leapAt) return false; // still crouching
+  cat.crouching = false;
+  // Leap to a random spot, never right next to the mouse.
+  const spots: number[] = [];
+  mouseDist.forEach((d, i) => { if (d >= LAND_AWAY && i !== idx(g.maze, cat.x, cat.y)) spots.push(i); });
+  if (!spots.length) {
+    cat.nextJumpAt = g.roundTime + nextJumpIn(g);
+    return true;
+  }
+  const to = pick(g.rng, spots);
+  cat.tx = to % g.maze.cols;
+  cat.ty = (to - cat.tx) / g.maze.cols;
+  cat.t = 0;
+  cat.dir = null;
   cat.jumping = true;
-  return true;
+  return false;
 }
 
 /** Within one square of the mouse, diagonals included. */
@@ -511,14 +527,14 @@ export function update(g: Game, dt: number) {
   const cache = new Map<number, Int16Array>([[idx(g.maze, mc.x, mc.y), mouseDist]]);
   const catMul = isDizzy(g) ? 0.55 : 1;
   for (const cat of g.cats) {
-    if (!stepJump(g, cat)) continue;
-    let mul = cat.kind === 'prowler' && catTarget(g, cat, mouseDist) === null ? catMul * 0.85 : catMul;
-    if (cat.jumping) mul *= JUMP_SPEED;
+    if (!stepJump(g, cat, dt, mouseDist)) continue;
+    const mul = cat.kind === 'prowler' && catTarget(g, cat, mouseDist) === null ? catMul * 0.85 : catMul;
     advance(cat, dt, mul, () => catArrive(g, cat, cache, mouseDist));
   }
 
   const mp = moverPos(g.mouse);
   for (const cat of g.cats) {
+    if (cat.jumping) continue; // can't catch anything in mid-air
     const cp = moverPos(cat);
     if (Math.hypot(cp.x - mp.x, cp.y - mp.y) < CATCH_RADIUS) {
       if (isDizzy(g)) continue; // dizzy cats can't catch anything

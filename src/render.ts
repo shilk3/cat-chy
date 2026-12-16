@@ -284,15 +284,15 @@ function drawCat(ctx: CanvasRenderingContext2D, cat: Cat, x: number, y: number, 
   ctx.save();
   ctx.translate(x, y);
   if (cat.jumping) {
-    // Leaping a wall: a shadow stays on the ground while the cat rises and grows.
+    // Leaping across the maze: a shadow on the ground while the cat rises and grows.
     const lift = Math.sin(Math.PI * cat.t);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.beginPath();
     ctx.ellipse(0, r * 0.7, r * (0.8 - lift * 0.3), r * (0.3 - lift * 0.1), 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.translate(0, -lift * s * 0.35);
-    ctx.scale(1 + lift * 0.35, 1 + lift * 0.35);
-  } else if (cat.crouchDir !== null) {
+    ctx.translate(0, -lift * s * 0.6);
+    ctx.scale(1 + lift * 0.5, 1 + lift * 0.5);
+  } else if (cat.crouching) {
     // Crouching to leap: squash down and wiggle, a warning for the player.
     ctx.translate(Math.sin(t * 40) * s * 0.03, r * 0.15);
     ctx.scale(1.18, 0.8);

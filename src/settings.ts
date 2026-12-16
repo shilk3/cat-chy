@@ -8,6 +8,8 @@ export type Size = 'small' | 'medium' | 'large' | 'fit';
  * only spaces the mouse has walked through (with their walls) are revealed.
  */
 export type Fog = 'off' | 'spotlight' | 'classic';
+/** How often jumping cats jump. */
+export type JumpFreq = 'rare' | 'sometimes' | 'often';
 
 export interface Settings {
   cats: number; // starting cat count, 1–4
@@ -22,9 +24,13 @@ export interface Settings {
   hideCats: boolean;
   /** Cats sometimes leap over a wall to cut the mouse off. */
   jumpCats: boolean;
+  jumpFreq: JumpFreq;
 }
 
-export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'spotlight', holes: true, hideCheese: false, hideCatnip: false, hideCats: false, jumpCats: false };
+export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'spotlight', holes: true, hideCheese: false, hideCatnip: false, hideCats: false, jumpCats: false, jumpFreq: 'sometimes' };
+
+/** Average seconds between a jumping cat's jumps. */
+export const JUMP_EVERY: Record<JumpFreq, number> = { rare: 20, sometimes: 12, often: 6 };
 
 export const MAZE_SIZES: Record<Exclude<Size, 'fit'>, [number, number]> = {
   small: [9, 13],
