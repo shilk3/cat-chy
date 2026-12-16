@@ -154,9 +154,9 @@ describe('classic fog', () => {
     expect(g.seen.reduce((n, v) => n + v, 0)).toBe(1);
     const d = ([1, 2] as Dir[]).find((dir) => canMove(g.maze, 0, 0, dir))!;
     g.phase = 'playing';
-    steer(g, d);
-    hold(g, d);
+    steer(g, d); // one step
     for (let i = 0; i < 60; i++) update(g, 1 / 60);
-    expect(g.seen.reduce((n, v) => n + v, 0)).toBeGreaterThanOrEqual(3);
+    expect(g.seen.reduce((n, v) => n + v, 0)).toBe(2);
+    expect(g.seen[idx(g.maze, DX[d], DY[d])]).toBe(1);
   });
 });
