@@ -1,0 +1,53 @@
+export type Speed = 'slow' | 'normal' | 'fast';
+export type Size = 'small' | 'medium' | 'large';
+
+export interface Settings {
+  cats: number; // starting cat count, 1–4
+  speed: Speed;
+  size: Size;
+  fog: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: false };
+
+export const MAZE_SIZES: Record<Size, [number, number]> = {
+  small: [9, 13],
+  medium: [13, 19],
+  large: [17, 25],
+};
+
+/** Cat speed as a fraction of the mouse's speed. */
+export const CAT_SPEED: Record<Speed, number> = { slow: 0.5, normal: 0.62, fast: 0.76 };
+
+const KEY = 'catchy.settings.v1';
+const BEST_KEY = 'catchy.best.v1';
+
+export function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    /* ignore */
+  }
+  return { ...DEFAULT_SETTINGS };
+}
+
+export function saveSettings(s: Settings) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadBest(): number {
+  return Number(localStorage.getItem(BEST_KEY) ?? 0) || 0;
+}
+
+export function saveBest(score: number) {
+  try {
+    localStorage.setItem(BEST_KEY, String(score));
+  } catch {
+    /* ignore */
+  }
+}

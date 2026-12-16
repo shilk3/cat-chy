@@ -1,0 +1,417 @@
+import {
+  type Dir, type Maze, ALL_DIRS, DX, DY, canMove, distanceMap, generateMaze, idx, opposite,
+} from './maze';
+import { type Rng, hashString, mulberry32, pick, randInt } from './rng';
+import { CAT_SPEED, MAZE_SIZES, type Settings } from './settings';
+
+export const MOUSE_SPEED = 5; // cells per second
+const CATNIP_DURATION = 5;
+const CATCH_RADIUS = 0.45; // in cells
+const SCENT_RANGE = 5; // prowlers notice the mouse within this many steps
+const VISION_RADIUS = 2.6; // fog mode
+
+export type CatKind = 'chaser' | 'ambusher' | 'prowler';
+const CAT_ORDER: CatKind[] = ['chaser', 'prowler', 'ambusher'];
+export const CAT_COLORS: Record<CatKind, string> = {
+  chaser: '#f28c38',
+  prowler: '#8e7cc3',
+  ambusher: '#4fa3c7',
+};
+
+export interface Mover {
+  x: number; y: number; // cell we're leaving (or standing in)
+  tx: number; ty: number; // cell we're heading to
+  t: number; // 0..1 progress between them
+  dir: Dir | null;
+  speed: number;
+}
+
+export interface Cat extends Mover {
+  kind: CatKind;
+  spawnX: number;
+  spawnY: number;
+  releaseAt: number; // seconds after round start
+}
+
+export type Phase = 'ready' | 'playing' | 'caught' | 'levelClear' | 'gameOver';
+
+export interface Game {
+  settings: Settings;
+  daily: boolean;
+  baseSeed: number;
+  rng: Rng;
+  level: number;
+  lives: number;
+  score: number;
+  maze: Maze;
+  exit: { x: number; y: number };
+  mouse: Mover;
+  queued: Dir | null;
+  cats: Cat[];
+  cheese: Set<number>;
+  catnip: number | null;
+  /** Mouse holes: cats can't enter, and lose the mouse's scent while it's inside. */
+  holes: Uint8Array;
+  dizzyUntil: number;
+  seen: Uint8Array;
+  phase: Phase;
+  phaseTime: number; // time spent in current phase
+  roundTime: number; // time since cats' release clock started
+  levelTime: number;
+  events: string[]; // one-shot events for sound/haptics
+}
+
+export function mover(x: number, y: number, speed: number): Mover {
+  return { x, y, tx: x, ty: y, t: 0, dir: null, speed };
+}
+
+export function moverPos(m: Mover) {
+  return { x: m.x + (m.tx - m.x) * m.t, y: m.y + (m.ty - m.y) * m.t };
+}
+
+/** The cell a mover is mostly in. */
+function nearestCell(m: Mover) {
+  return m.t < 0.5 ? { x: m.x, y: m.y } : { x: m.tx, y: m.ty };
+}
+
+function head(m: Mover, d: Dir) {
+  m.dir = d;
+  m.tx = m.x + DX[d];
+  m.ty = m.y + DY[d];
+}
+
+function stop(m: Mover) {
+  m.dir = null;
+  m.tx = m.x;
+  m.ty = m.y;
+  m.t = 0;
+}
+
+export function todaySeed(): number {
+  const d = new Date();
+  return hashString(`catchy-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`);
+}
+
+export function newGame(settings: Settings, daily = false): Game {
+  const baseSeed = daily ? todaySeed() : (Math.random() * 2 ** 32) >>> 0;
+  const g = {
+    settings, daily, baseSeed, level: 1, lives: 3, score: 0, events: [],
+  } as unknown as Game;
+  startLevel(g);
+  return g;
+}
+
+export function startLevel(g: Game) {
+  // Daily runs use fixed settings so everyone plays the same mazes.
+  const s = g.daily ? { cats: 2, speed: 'normal' as const, size: 'medium' as const, fog: g.settings.fog } : g.settings;
+  g.rng = mulberry32(g.baseSeed + g.level * 7919);
+  const [cols, rows] = MAZE_SIZES[s.size];
+  g.maze = generateMaze(cols, rows, g.rng);
+  g.exit = { x: cols - 1, y: rows - 1 };
+  g.mouse = mover(0, 0, MOUSE_SPEED);
+  g.queued = null;
+  g.seen = new Uint8Array(cols * rows);
+  g.dizzyUntil = 0;
+  g.levelTime = 0;
+
+  const fromStart = distanceMap(g.maze, 0, 0);
+  const maxD = Math.max(...fromStart);
+  const exitIdx = idx(g.maze, g.exit.x, g.exit.y);
+  g.holes = placeHoles(g, fromStart, exitIdx);
+
+  // Cats spawn far from the mouse.
+  const far: number[] = [];
+  fromStart.forEach((d, i) => { if (d >= maxD * 0.55 && i !== exitIdx && !g.holes[i]) far.push(i); });
+  const catCount = Math.min(6, s.cats + Math.floor((g.level - 1) / 2));
+  const speedFactor = Math.min(0.95, CAT_SPEED[s.speed] + (g.level - 1) * 0.02);
+  g.cats = [];
+  for (let i = 0; i < catCount; i++) {
+    const cell = far.splice(randInt(g.rng, far.length), 1)[0] ?? exitIdx;
+    const x = cell % cols;
+    const y = (cell - x) / cols;
+    g.cats.push({
+      ...mover(x, y, MOUSE_SPEED * speedFactor),
+      kind: CAT_ORDER[i % CAT_ORDER.length],
+      spawnX: x, spawnY: y,
+      releaseAt: 3 + i * 3,
+    });
+  }
+
+  // Cheese sprinkled around; one catnip.
+  g.cheese = new Set();
+  const free: number[] = [];
+  fromStart.forEach((d, i) => { if (d > 2 && i !== exitIdx && !g.holes[i]) free.push(i); });
+  const cheeseCount = Math.round((cols * rows) / 22);
+  for (let i = 0; i < cheeseCount && free.length; i++) {
+    g.cheese.add(free.splice(randInt(g.rng, free.length), 1)[0]);
+  }
+  g.catnip = free.length ? free.splice(randInt(g.rng, free.length), 1)[0] : null;
+
+  setPhase(g, 'ready');
+}
+
+/**
+ * The mouse's home (start cell) is a hole, plus a few more spread around the
+ * maze, preferring dead ends so they never cut off a corridor for the cats.
+ */
+function placeHoles(g: Game, fromStart: Int16Array, exitIdx: number): Uint8Array {
+  const m = g.maze;
+  const holes = new Uint8Array(m.cols * m.rows);
+  holes[0] = 1;
+  const want = Math.max(2, Math.round((m.cols * m.rows) / 60));
+  const isDeadEnd = (i: number) => {
+    const x = i % m.cols;
+    const y = (i - x) / m.cols;
+    return ALL_DIRS.filter((d) => canMove(m, x, y, d)).length === 1;
+  };
+  const candidates: number[] = [];
+  fromStart.forEach((d, i) => { if (d >= 4 && i !== exitIdx && isDeadEnd(i)) candidates.push(i); });
+  const chosen = [0];
+  const cellDist = (a: number, b: number) =>
+    Math.abs((a % m.cols) - (b % m.cols)) + Math.abs(Math.floor(a / m.cols) - Math.floor(b / m.cols));
+  for (let n = 0; n < want && candidates.length; n++) {
+    // Farthest-point sampling, with a little randomness, to spread holes out.
+    let best = -1;
+    let bestScore = -1;
+    for (const c of candidates) {
+      const score = Math.min(...chosen.map((h) => cellDist(c, h))) + g.rng() * 2;
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    chosen.push(best);
+    holes[best] = 1;
+    candidates.splice(candidates.indexOf(best), 1);
+  }
+  return holes;
+}
+
+export function inHole(g: Game): boolean {
+  const c = nearestCell(g.mouse);
+  return g.holes[idx(g.maze, c.x, c.y)] === 1;
+}
+
+function resetPositions(g: Game) {
+  g.mouse = mover(0, 0, MOUSE_SPEED);
+  g.queued = null;
+  g.dizzyUntil = 0;
+  for (const c of g.cats) {
+    const speed = c.speed;
+    Object.assign(c, mover(c.spawnX, c.spawnY, speed));
+  }
+}
+
+function setPhase(g: Game, p: Phase) {
+  g.phase = p;
+  g.phaseTime = 0;
+  if (p === 'ready') g.roundTime = 0;
+}
+
+/** Player input: queue a turn, or reverse instantly. */
+export function steer(g: Game, d: Dir) {
+  const m = g.mouse;
+  if (m.dir !== null && d === opposite(m.dir) && m.t > 0) {
+    // Turn around mid-corridor.
+    [m.x, m.tx] = [m.tx, m.x];
+    [m.y, m.ty] = [m.ty, m.y];
+    m.t = 1 - m.t;
+    m.dir = d;
+    g.queued = null;
+    return;
+  }
+  g.queued = d;
+}
+
+function advance(m: Mover, dt: number, speedMul: number, onArrive: () => void) {
+  if (m.dir === null) {
+    onArrive();
+    if (m.dir === null) return;
+  }
+  let remaining = m.speed * speedMul * dt;
+  while (remaining > 0 && m.dir !== null) {
+    const need = 1 - m.t;
+    if (remaining < need) {
+      m.t += remaining;
+      return;
+    }
+    remaining -= need;
+    m.x = m.tx;
+    m.y = m.ty;
+    m.t = 0;
+    onArrive();
+  }
+}
+
+function mouseArrive(g: Game) {
+  const m = g.mouse;
+  const mz = g.maze;
+  const c = idx(mz, m.x, m.y);
+  if (g.cheese.delete(c)) {
+    g.score += 10;
+    g.events.push('cheese');
+  }
+  if (g.catnip === c) {
+    g.catnip = null;
+    g.dizzyUntil = g.levelTime + CATNIP_DURATION;
+    g.score += 25;
+    g.events.push('catnip');
+  }
+  if (m.x === g.exit.x && m.y === g.exit.y) {
+    const timeBonus = Math.max(0, Math.round(200 - g.levelTime * 4));
+    g.score += 100 + timeBonus;
+    stop(m);
+    g.events.push('exit');
+    setPhase(g, 'levelClear');
+    return;
+  }
+  if (g.queued !== null && canMove(mz, m.x, m.y, g.queued)) {
+    head(m, g.queued);
+    g.queued = null;
+  } else if (m.dir !== null && canMove(mz, m.x, m.y, m.dir)) {
+    head(m, m.dir);
+  } else {
+    stop(m);
+  }
+}
+
+function catTarget(g: Game, cat: Cat, mouseDist: Int16Array): { x: number; y: number } | null {
+  if (inHole(g)) return null; // safe: the cats lose the scent
+  const mc = nearestCell(g.mouse);
+  const here = idx(g.maze, cat.x, cat.y);
+  switch (cat.kind) {
+    case 'chaser':
+      return mc;
+    case 'prowler':
+      // Wanders until it gets the mouse's scent.
+      return mouseDist[here] >= 0 && mouseDist[here] <= SCENT_RANGE ? mc : null;
+    case 'ambusher': {
+      // Heads for where the mouse is going, unless already close.
+      if (mouseDist[here] >= 0 && mouseDist[here] <= 3) return mc;
+      let { x, y } = mc;
+      const d = g.mouse.dir;
+      if (d === null) return mc;
+      for (let i = 0; i < 4 && canMove(g.maze, x, y, d); i++) {
+        x += DX[d];
+        y += DY[d];
+      }
+      return { x, y };
+    }
+  }
+}
+
+function catArrive(g: Game, cat: Cat, distCache: Map<number, Int16Array>, mouseDist: Int16Array) {
+  if (g.roundTime < cat.releaseAt) return;
+  const mz = g.maze;
+  const back = cat.dir === null ? null : opposite(cat.dir);
+  const open = (d: Dir) => canMove(mz, cat.x, cat.y, d) && !g.holes[idx(mz, cat.x + DX[d], cat.y + DY[d])];
+  let opts = ALL_DIRS.filter((d) => open(d) && d !== back);
+  if (!opts.length && back !== null) opts = [back];
+  if (!opts.length) return;
+
+  const dizzy = g.levelTime < g.dizzyUntil;
+  const target = dizzy ? null : catTarget(g, cat, mouseDist);
+  if (!target) {
+    head(cat, pick(g.rng, opts));
+    return;
+  }
+  const key = idx(mz, target.x, target.y);
+  let dist = distCache.get(key);
+  if (!dist) {
+    dist = distanceMap(mz, target.x, target.y, g.holes);
+    distCache.set(key, dist);
+  }
+  let best = Infinity;
+  let choices: Dir[] = [];
+  for (const d of opts) {
+    const v = dist[idx(mz, cat.x + DX[d], cat.y + DY[d])];
+    const score = v < 0 ? 9999 : v;
+    if (score < best) {
+      best = score;
+      choices = [d];
+    } else if (score === best) {
+      choices.push(d);
+    }
+  }
+  head(cat, pick(g.rng, choices));
+}
+
+export function isVisible(g: Game, cx: number, cy: number): boolean {
+  if (!g.settings.fog) return true;
+  const p = moverPos(g.mouse);
+  return Math.hypot(cx - p.x, cy - p.y) <= VISION_RADIUS;
+}
+
+function updateSeen(g: Game) {
+  if (!g.settings.fog) return;
+  const p = moverPos(g.mouse);
+  const r = Math.ceil(VISION_RADIUS);
+  for (let y = Math.floor(p.y) - r; y <= Math.ceil(p.y) + r; y++) {
+    for (let x = Math.floor(p.x) - r; x <= Math.ceil(p.x) + r; x++) {
+      if (x >= 0 && y >= 0 && x < g.maze.cols && y < g.maze.rows && isVisible(g, x, y)) {
+        g.seen[idx(g.maze, x, y)] = 1;
+      }
+    }
+  }
+}
+
+export function isDizzy(g: Game) {
+  return g.levelTime < g.dizzyUntil;
+}
+
+export function update(g: Game, dt: number) {
+  g.phaseTime += dt;
+  switch (g.phase) {
+    case 'ready':
+      updateSeen(g);
+      if (g.phaseTime >= 1.2) setPhase(g, 'playing');
+      return;
+    case 'caught':
+      if (g.phaseTime >= 1.2) {
+        g.lives--;
+        if (g.lives <= 0) {
+          setPhase(g, 'gameOver');
+          g.events.push('gameOver');
+        } else {
+          resetPositions(g);
+          setPhase(g, 'ready');
+        }
+      }
+      return;
+    case 'levelClear':
+      if (g.phaseTime >= 1.5) {
+        g.level++;
+        startLevel(g);
+      }
+      return;
+    case 'gameOver':
+      return;
+    case 'playing':
+      break;
+  }
+
+  g.roundTime += dt;
+  g.levelTime += dt;
+
+  advance(g.mouse, dt, 1, () => mouseArrive(g));
+  if (g.phase !== 'playing') return;
+  updateSeen(g);
+
+  const mc = nearestCell(g.mouse);
+  const mouseDist = distanceMap(g.maze, mc.x, mc.y, g.holes);
+  const cache = new Map<number, Int16Array>([[idx(g.maze, mc.x, mc.y), mouseDist]]);
+  const catMul = isDizzy(g) ? 0.55 : 1;
+  for (const cat of g.cats) {
+    const mul = cat.kind === 'prowler' && catTarget(g, cat, mouseDist) === null ? catMul * 0.85 : catMul;
+    advance(cat, dt, mul, () => catArrive(g, cat, cache, mouseDist));
+  }
+
+  if (inHole(g)) return;
+  const mp = moverPos(g.mouse);
+  for (const cat of g.cats) {
+    const cp = moverPos(cat);
+    if (Math.hypot(cp.x - mp.x, cp.y - mp.y) < CATCH_RADIUS) {
+      if (isDizzy(g)) continue; // dizzy cats can't catch anything
+      setPhase(g, 'caught');
+      g.events.push('caught');
+      return;
+    }
+  }
+}
