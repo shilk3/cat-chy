@@ -67,7 +67,7 @@ function showMenu() {
     <div class="settings">
       ${seg('Cats', 'cats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']])}
       ${seg('Cat speed', 'speed', [
-        ['slowest', 'Slowest'], ['slower', 'Slower'], ['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast'],
+        ['slowest', 'Slowest'], ['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast'], ['fastest', 'Fastest'],
       ])}
       ${seg('Maze size', 'size', [
         ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large'],

@@ -1,4 +1,4 @@
-export type Speed = 'slowest' | 'slower' | 'slow' | 'normal' | 'fast';
+export type Speed = 'slowest' | 'slow' | 'normal' | 'fast' | 'fastest';
 /** 'fit' sizes the maze to the window (offered on computers). */
 export type Size = 'small' | 'medium' | 'large' | 'fit';
 
@@ -16,7 +16,7 @@ export interface Settings {
   fog: Fog;
 }
 
-export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'slow', size: 'medium', fog: 'off' };
+export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'off' };
 
 export const MAZE_SIZES: Record<Exclude<Size, 'fit'>, [number, number]> = {
   small: [9, 13],
@@ -39,10 +39,15 @@ export function fitMazeSize(w: number, h: number): [number, number] {
 }
 
 /** Cat speed as a fraction of the mouse's speed. */
-export const CAT_SPEED: Record<Speed, number> = { slowest: 0.3, slower: 0.4, slow: 0.5, normal: 0.62, fast: 0.76 };
+export const CAT_SPEED: Record<Speed, number> = { slowest: 0.3, slow: 0.4, normal: 0.5, fast: 0.62, fastest: 0.76 };
 
-const KEY = 'catchy.settings.v2';
+const KEY = 'catchy.settings.v3';
+const V2_KEY = 'catchy.settings.v2';
 const OLD_KEY = 'catchy.settings.v1';
+/** v2 speed names -> v3 names for the same actual speed. */
+const V2_SPEED: Record<string, Speed> = {
+  slowest: 'slowest', slower: 'slow', slow: 'normal', normal: 'fast', fast: 'fastest',
+};
 const BEST_KEY = 'catchy.best.v1';
 
 export function loadSettings(): Settings {
@@ -51,6 +56,11 @@ export function loadSettings(): Settings {
     if (raw) {
       const { movement: _m, ...saved } = JSON.parse(raw); // movement was briefly a setting
       return { ...DEFAULT_SETTINGS, ...saved };
+    }
+    const v2 = localStorage.getItem(V2_KEY);
+    if (v2) {
+      const { movement: _m, speed, ...saved } = JSON.parse(v2);
+      return { ...DEFAULT_SETTINGS, ...saved, speed: V2_SPEED[speed] ?? DEFAULT_SETTINGS.speed };
     }
     // v1: fog was on/off, and the old default speed is now one step faster
     // than the new default, so take the new default speed.

@@ -11,14 +11,21 @@ beforeEach(() => {
 });
 
 describe('settings', () => {
-  it('defaults to Slow cats and no fog', () => {
+  it('defaults to Normal cats (the middle speed) and no fog', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS.speed).toBe('slow');
+    expect(DEFAULT_SETTINGS.speed).toBe('normal');
   });
 
   it('upgrades old saved settings: fog on becomes Spotlight, speed resets to the new default', () => {
     store.set('catchy.settings.v1', JSON.stringify({ cats: 3, speed: 'normal', size: 'large', fog: true }));
     expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, cats: 3, size: 'large', fog: 'spotlight' });
+  });
+
+  it('renames v2 speeds without changing how fast the cats actually are', () => {
+    store.set('catchy.settings.v2', JSON.stringify({ cats: 1, speed: 'slower', size: 'small', fog: 'classic', movement: 'run' }));
+    expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, cats: 1, speed: 'slow', size: 'small', fog: 'classic' });
+    store.set('catchy.settings.v2', JSON.stringify({ speed: 'fast' }));
+    expect(loadSettings().speed).toBe('fastest');
   });
 
   it('round-trips new settings', () => {

@@ -110,7 +110,7 @@ export function newGame(settings: Settings, daily = false, fit?: { w: number; h:
 
 export function startLevel(g: Game) {
   // Daily runs use fixed settings so everyone plays the same mazes.
-  const s = g.daily ? { cats: 2, speed: 'slow' as const, size: 'medium' as const, fog: g.settings.fog } : g.settings;
+  const s = g.daily ? { cats: 2, speed: 'normal' as const, size: 'medium' as const, fog: g.settings.fog } : g.settings;
   g.rng = mulberry32(g.baseSeed + g.level * 7919);
   const [cols, rows] =
     s.size !== 'fit' ? MAZE_SIZES[s.size] : g.fit ? fitMazeSize(g.fit.w, g.fit.h) : MAZE_SIZES.large;
