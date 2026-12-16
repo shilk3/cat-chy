@@ -1,0 +1,267 @@
+import { CAT_COLORS, type Cat, type Game, isDizzy, isVisible, moverPos } from './game';
+import { hasWall, idx } from './maze';
+
+const COLORS = {
+  bg: '#1b1626',
+  floor: '#2a2238',
+  wall: '#e9dcc4',
+  exit: '#5fd38d',
+  cheese: '#ffd54a',
+  catnip: '#7bd389',
+  mouse: '#c9c4cf',
+  mouseEar: '#f3a6b8',
+  fog: '#120e1a',
+};
+
+export interface Layout { cell: number; ox: number; oy: number }
+
+export function computeLayout(g: Game, w: number, h: number): Layout {
+  const pad = 8;
+  const cell = Math.floor(Math.min((w - pad * 2) / g.maze.cols, (h - pad * 2) / g.maze.rows));
+  return {
+    cell,
+    ox: Math.floor((w - cell * g.maze.cols) / 2),
+    oy: Math.floor((h - cell * g.maze.rows) / 2),
+  };
+}
+
+export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const { cell, ox, oy } = computeLayout(g, w, h);
+  const { cols, rows } = g.maze;
+  const time = performance.now() / 1000;
+
+  ctx.fillStyle = COLORS.bg;
+  ctx.fillRect(0, 0, w, h);
+  ctx.save();
+  ctx.translate(ox, oy);
+
+  ctx.fillStyle = COLORS.floor;
+  ctx.fillRect(0, 0, cols * cell, rows * cell);
+
+  // Exit
+  ctx.fillStyle = COLORS.exit;
+  ctx.globalAlpha = 0.35 + 0.25 * Math.sin(time * 4);
+  ctx.fillRect(g.exit.x * cell, g.exit.y * cell, cell, cell);
+  ctx.globalAlpha = 1;
+  drawFlag(ctx, (g.exit.x + 0.5) * cell, (g.exit.y + 0.5) * cell, cell);
+
+  // Pickups
+  for (const c of g.cheese) {
+    const x = c % cols;
+    const y = (c - x) / cols;
+    if (!isVisible(g, x, y)) continue;
+    drawCheese(ctx, (x + 0.5) * cell, (y + 0.5) * cell, cell);
+  }
+  if (g.catnip !== null) {
+    const x = g.catnip % cols;
+    const y = (g.catnip - x) / cols;
+    if (isVisible(g, x, y)) drawCatnip(ctx, (x + 0.5) * cell, (y + 0.5) * cell, cell, time);
+  }
+
+  // Walls
+  ctx.strokeStyle = COLORS.wall;
+  ctx.lineWidth = Math.max(2, cell * 0.12);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const px = x * cell;
+      const py = y * cell;
+      if (hasWall(g.maze, x, y, 0)) { ctx.moveTo(px, py); ctx.lineTo(px + cell, py); }
+      if (hasWall(g.maze, x, y, 3)) { ctx.moveTo(px, py); ctx.lineTo(px, py + cell); }
+      if (x === cols - 1 && hasWall(g.maze, x, y, 1)) { ctx.moveTo(px + cell, py); ctx.lineTo(px + cell, py + cell); }
+      if (y === rows - 1 && hasWall(g.maze, x, y, 2)) { ctx.moveTo(px, py + cell); ctx.lineTo(px + cell, py + cell); }
+    }
+  }
+  ctx.stroke();
+
+  // Fog of war
+  if (g.settings.fog) {
+    const mp = moverPos(g.mouse);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        if (x === g.exit.x && y === g.exit.y) continue;
+        const d = Math.hypot(x - mp.x, y - mp.y);
+        let a: number;
+        if (d <= 1.8) a = 0;
+        else if (d <= 2.6) a = (d - 1.8) / 0.8 * 0.55;
+        else a = g.seen[idx(g.maze, x, y)] ? 0.6 : 1;
+        if (a > 0) {
+          ctx.fillStyle = COLORS.fog;
+          ctx.globalAlpha = a;
+          ctx.fillRect(x * cell - 1, y * cell - 1, cell + 2, cell + 2);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Characters
+  const dizzy = isDizzy(g);
+  for (const cat of g.cats) {
+    const p = moverPos(cat);
+    if (!isVisible(g, p.x, p.y)) continue;
+    drawCat(ctx, cat, (p.x + 0.5) * cell, (p.y + 0.5) * cell, cell, dizzy, time);
+  }
+  const mp = moverPos(g.mouse);
+  const caughtBlink = g.phase === 'caught' && Math.floor(g.phaseTime * 8) % 2 === 0;
+  if (!caughtBlink) drawMouse(ctx, g, (mp.x + 0.5) * cell, (mp.y + 0.5) * cell, cell);
+
+  ctx.restore();
+
+  // Banner text
+  const banner =
+    g.phase === 'ready' ? (g.levelTime === 0 ? `Level ${g.level}` : 'Ready…') :
+    g.phase === 'caught' ? 'Caught!' :
+    g.phase === 'levelClear' ? 'Escaped!' : null;
+  if (banner) {
+    ctx.font = `700 ${Math.round(Math.min(w, h) * 0.09)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.strokeText(banner, w / 2, h / 2);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(banner, w / 2, h / 2);
+  }
+}
+
+function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = Math.max(1.5, s * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(x - s * 0.15, y + s * 0.3);
+  ctx.lineTo(x - s * 0.15, y - s * 0.3);
+  ctx.stroke();
+  ctx.fillStyle = COLORS.exit;
+  ctx.beginPath();
+  ctx.moveTo(x - s * 0.15, y - s * 0.3);
+  ctx.lineTo(x + s * 0.25, y - s * 0.17);
+  ctx.lineTo(x - s * 0.15, y - s * 0.04);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawCheese(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  const r = s * 0.2;
+  ctx.fillStyle = COLORS.cheese;
+  ctx.beginPath();
+  ctx.moveTo(x - r, y + r * 0.7);
+  ctx.lineTo(x + r, y + r * 0.7);
+  ctx.lineTo(x + r, y - r * 0.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#d9a91f';
+  ctx.beginPath();
+  ctx.arc(x + r * 0.45, y + r * 0.3, r * 0.15, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawCatnip(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, t: number) {
+  const r = s * 0.28 * (1 + 0.08 * Math.sin(t * 5));
+  ctx.fillStyle = COLORS.catnip;
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + t;
+    ctx.beginPath();
+    ctx.ellipse(x + Math.cos(a) * r * 0.45, y + Math.sin(a) * r * 0.45, r * 0.45, r * 0.22, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#3c8d52';
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.18, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+const FACING = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];
+
+function drawMouse(ctx: CanvasRenderingContext2D, g: Game, x: number, y: number, s: number) {
+  const m = g.mouse;
+  const angle = m.dir !== null ? FACING[m.dir] : FACING[2];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  // tail
+  ctx.strokeStyle = COLORS.mouseEar;
+  ctx.lineWidth = Math.max(1, s * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.25, 0);
+  ctx.quadraticCurveTo(-s * 0.45, s * 0.2, -s * 0.5, -s * 0.05);
+  ctx.stroke();
+  // body
+  ctx.fillStyle = COLORS.mouse;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, s * 0.3, s * 0.22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // ears
+  ctx.fillStyle = COLORS.mouseEar;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(s * 0.1, side * s * 0.19, s * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // nose + eye
+  ctx.fillStyle = '#ff7f9f';
+  ctx.beginPath();
+  ctx.arc(s * 0.3, 0, s * 0.05, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#111';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.arc(s * 0.18, side * s * 0.08, s * 0.035, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCat(ctx: CanvasRenderingContext2D, cat: Cat, x: number, y: number, s: number, dizzy: boolean, t: number) {
+  const r = s * 0.34;
+  ctx.save();
+  ctx.translate(x, y);
+  if (dizzy) ctx.rotate(Math.sin(t * 6) * 0.3);
+  ctx.fillStyle = CAT_COLORS[cat.kind];
+  // ears
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * r * 0.9, -r * 0.2);
+    ctx.lineTo(side * r * 0.75, -r * 1.15);
+    ctx.lineTo(side * r * 0.2, -r * 0.75);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // head
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+  ctx.fill();
+  // eyes
+  if (dizzy) {
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = Math.max(1, s * 0.04);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(side * r * 0.35, -r * 0.1, r * 0.18, t * 8, t * 8 + Math.PI * 1.5);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = '#fff6b0';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * r * 0.35, -r * 0.1, r * 0.17, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#111';
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(side * r * 0.35, -r * 0.1, r * 0.05, r * 0.17, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // nose
+  ctx.fillStyle = '#ff9fb5';
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.1, r * 0.25);
+  ctx.lineTo(r * 0.1, r * 0.25);
+  ctx.lineTo(0, r * 0.38);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}

@@ -1,1 +1,42 @@
-# cat-chy
+# Cat-chy
+
+A cat-and-mouse maze chase. Guide the mouse to the flag through a freshly
+generated maze while cats with different personalities hunt you down.
+
+Web-first (installable as a PWA). The plan is to wrap it with Capacitor for the
+iOS App Store later.
+
+## Play it locally
+
+```bash
+npm install
+npm run dev      # open the printed URL; --host lets your phone on the same Wi-Fi join
+npm test
+npm run build    # static site in dist/
+```
+
+Controls: arrow keys or WASD, swipe on the maze, or the on-screen pad on touch
+devices. P or Esc pauses.
+
+## What's in the prototype
+
+- Procedural mazes with a few loops, so there's always more than one way to escape
+- Three cat personalities:
+  - **Chaser** (orange) heads straight for you
+  - **Prowler** (purple) wanders until it catches your scent
+  - **Ambusher** (blue) cuts you off where you're heading
+- Cheese for points, and **catnip** that makes the cats dizzy and harmless for 5 seconds
+- Settings: cat count, cat speed, maze size, and fog of war
+- **Daily Maze**: the same seeded mazes for everyone that day
+- Levels get harder over time (more cats, slightly faster), with 3 lives and a saved best score
+
+## Layout
+
+| File | Purpose |
+|---|---|
+| `src/maze.ts` | Maze generation and BFS distances |
+| `src/game.ts` | Game state, movement, cat AI, rules |
+| `src/render.ts` | Canvas drawing (all shapes, no image assets) |
+| `src/input.ts` | Keyboard, swipe, d-pad |
+| `src/main.ts` | Menus, HUD, game loop |
+| `docs/originality-and-store-safety.md` | How we stay clear of IP and App Store problems |
