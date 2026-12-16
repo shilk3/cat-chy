@@ -20,9 +20,11 @@ export interface Settings {
   hideCheese: boolean;
   hideCatnip: boolean;
   hideCats: boolean;
+  /** Cats sometimes leap over a wall to cut the mouse off. */
+  jumpCats: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'spotlight', holes: true, hideCheese: false, hideCatnip: false, hideCats: false };
+export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'spotlight', holes: true, hideCheese: false, hideCatnip: false, hideCats: false, jumpCats: false };
 
 export const MAZE_SIZES: Record<Exclude<Size, 'fit'>, [number, number]> = {
   small: [9, 13],

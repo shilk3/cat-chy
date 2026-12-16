@@ -82,6 +82,7 @@ function showMenu() {
       ])}
       ${seg('Fog of war', 'fog', [['off', 'Off'], ['spotlight', 'Spotlight'], ['classic', 'Classic']])}
       ${seg('Mouse holes', 'holes', [[true, 'On'], [false, 'Off']])}
+      ${seg('Jumping cats', 'jumpCats', [[false, 'Off'], [true, 'On']])}
       ${seg('Show cheese', 'hideCheese', [[false, 'Always'], [true, 'When close']])}
       ${seg('Show catnip', 'hideCatnip', [[false, 'Always'], [true, 'When close']])}
       ${seg('Show cats', 'hideCats', [[false, 'Always'], [true, 'When close']])}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Game, canSee, hold, maxDailyPoints, minDailyMs, mouseCanMove, mover, newGame, run as startRun, steer, update } from './game';
-import { type Dir, DX, DY, canMove, distanceMap, idx } from './maze';
+import { type Dir, DX, DY, canMove, distanceMap, hasWall, idx } from './maze';
 import { DEFAULT_SETTINGS, fitMazeSize } from './settings';
 
 function run(g: Game, seconds: number): boolean {
@@ -227,5 +227,46 @@ describe('daily maze points', () => {
     expect(maxDailyPoints(day, 0)).toBe(all + 200);
     expect(maxDailyPoints(day, 10_000)).toBe(all + 160);
     expect(maxDailyPoints(day, 120_000)).toBe(all);
+  });
+});
+
+describe('jumping cats', () => {
+  /** Runs a level with the mouse parked at the start until a cat leaps. */
+  function watch(jumpCats: boolean) {
+    const g = newGame({ ...DEFAULT_SETTINGS, cats: 3, size: 'large', holes: false, jumpCats });
+    let crouched = false;
+    let jumped = false;
+    for (let i = 0; i < 60 * 40 && g.phase !== 'caught'; i++) {
+      update(g, 1 / 60);
+      if (g.phase === 'ready') continue;
+      for (const c of g.cats) {
+        if (c.crouchDir !== null) crouched = true;
+        if (c.jumping) {
+          jumped = true;
+          expect(crouched).toBe(true); // always a warning crouch first
+          const from = { x: c.x, y: c.y };
+          expect(hasWall(g.maze, from.x, from.y, c.dir!)).toBe(true);
+        }
+      }
+    }
+    return { jumped, caught: g.phase === 'caught' };
+  }
+
+  it('cats leap over walls only when the option is on', () => {
+    expect(watch(false).jumped).toBe(false);
+    let jumpedOnce = false;
+    for (let i = 0; i < 5 && !jumpedOnce; i++) jumpedOnce = watch(true).jumped;
+    expect(jumpedOnce).toBe(true);
+  });
+
+  it('the Daily Maze never has jumping cats', () => {
+    const g = newGame({ ...DEFAULT_SETTINGS, jumpCats: true }, true, undefined, '2026-12-16');
+    expect(g.daily).toBe(true);
+    let jumped = false;
+    for (let i = 0; i < 60 * 30 && g.phase !== 'caught'; i++) {
+      update(g, 1 / 60);
+      if (g.cats.some((c) => c.crouchDir !== null || c.jumping)) jumped = true;
+    }
+    expect(jumped).toBe(false);
   });
 });
