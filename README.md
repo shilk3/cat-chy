@@ -16,9 +16,7 @@ npm run build    # static site in dist/
 ```
 
 Controls: arrow keys or WASD, swipe on the maze, or the on-screen pad on touch
-devices. P pauses. On a computer the game goes fullscreen when you press Play
-(browsers only allow that after a click); Esc leaves fullscreen and pauses, and
-Resume returns to it. F toggles fullscreen manually. On wide screens the maze is
+devices. P or Esc pauses. The game fills the browser window; on wide screens the maze is
 drawn sideways to fill the window (same maze, so daily mazes match everywhere).
 
 ## Deploying to GitHub Pages

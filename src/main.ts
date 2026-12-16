@@ -100,7 +100,6 @@ function showGameOver(g: Game) {
 }
 
 function start(daily: boolean) {
-  enterFullscreen();
   game = newGame(settings, daily);
   paused = false;
   hideOverlay();
@@ -123,32 +122,13 @@ overlay.addEventListener('click', (e) => {
   switch (btn.dataset.act) {
     case 'play': start(false); break;
     case 'daily': start(true); break;
-    case 'resume': enterFullscreen(); paused = false; hideOverlay(); break;
+    case 'resume': paused = false; hideOverlay(); break;
     case 'menu': game = null; showMenu(); break;
   }
 });
 
-// On a computer (mouse/trackpad), go fullscreen automatically when play
-// starts or resumes. Browsers only allow this right after a click or key
-// press, so it can't happen on page load. Phones keep the normal view
-// (iPhone Safari has no fullscreen; Add to Home Screen gives that look).
-const isComputer = matchMedia('(pointer: fine) and (hover: hover)').matches;
-function enterFullscreen() {
-  if (!isComputer || !document.fullscreenEnabled || document.fullscreenElement) return;
-  document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* refused */ });
-}
-function toggleFullscreen() {
-  if (!document.fullscreenEnabled) return;
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-}
-// Esc leaves fullscreen (the browser handles that key), so pause the game.
-document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement && game && !paused) showPause();
-});
-
 document.getElementById('pause-btn')!.addEventListener('click', () => {
-  if (paused && game && game.phase !== 'gameOver') { enterFullscreen(); paused = false; hideOverlay(); } else showPause();
+  if (paused && game && game.phase !== 'gameOver') { paused = false; hideOverlay(); } else showPause();
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -158,7 +138,6 @@ document.addEventListener('visibilitychange', () => {
 bindInput(stage, document.getElementById('dpad')!, {
   // On a sideways (transposed) board, screen up = logical west, etc.
   onDir: (d) => { if (game && !paused) steer(game, shouldTranspose(cssW, cssH) ? (3 - d) as Dir : d); },
-  onFullscreen: toggleFullscreen,
   onPause: () => (paused ? game && game.phase !== 'gameOver' && (paused = false, hideOverlay()) : showPause()),
 });
 
