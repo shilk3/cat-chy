@@ -1,4 +1,4 @@
-import { CAT_COLORS, type Cat, type Game, inHole, isDizzy, isVisible, moverPos } from './game';
+import { CAT_COLORS, type Cat, type Game, isDizzy, isVisible, moverPos } from './game';
 import { hasWall, idx } from './maze';
 
 const COLORS = {
@@ -66,15 +66,6 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
   ctx.globalAlpha = 1;
   drawFlag(ctx, sx(g.exit.x, g.exit.y), sy(g.exit.x, g.exit.y), cell);
 
-  // Mouse holes (drawn upright on screen, whichever way the board is turned)
-  const safe = inHole(g);
-  for (let i = 0; i < g.holes.length; i++) {
-    if (!g.holes[i]) continue;
-    const x = i % cols;
-    const y = (i - x) / cols;
-    drawHole(ctx, sx(x, y), sy(x, y), cell, safe && moverCellIs(g, i), time);
-  }
-
   // Pickups
   for (const c of g.cheese) {
     const x = c % cols;
@@ -105,6 +96,15 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
     }
   }
   ctx.stroke();
+
+  // Mouse holes: gaps in walls only the mouse fits through.
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const bits = g.mouseHoles[idx(g.maze, x, y)];
+      if (bits & 2) drawMouseHole(ctx, x, y, 1, cell);
+      if (bits & 4) drawMouseHole(ctx, x, y, 2, cell);
+    }
+  }
 
   // Fog of war
   if (g.settings.fog) {
@@ -158,33 +158,21 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, w: number, h: num
   }
 }
 
-function moverCellIs(g: Game, i: number) {
-  const m = g.mouse;
-  const x = m.t < 0.5 ? m.x : m.tx;
-  const y = m.t < 0.5 ? m.y : m.ty;
-  return y * g.maze.cols + x === i;
-}
-
-function drawHole(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, occupied: boolean, t: number) {
-  const w = s * 0.62;
-  const h = s * 0.62;
-  const base = y + s * 0.36;
-  const arch = (inset: number) => {
-    ctx.beginPath();
-    ctx.moveTo(x - w / 2 + inset, base);
-    ctx.lineTo(x - w / 2 + inset, base - h + w / 2);
-    ctx.arc(x, base - h + w / 2, w / 2 - inset, Math.PI, 0);
-    ctx.lineTo(x + w / 2 - inset, base);
-    ctx.closePath();
-  };
-  // Wooden rim, dark inside.
-  ctx.fillStyle = occupied ? COLORS.exit : '#8a6a4a';
-  if (occupied) ctx.globalAlpha = 0.7 + 0.3 * Math.sin(t * 6);
-  arch(0);
+/** A mouse hole in the wall between a cell and its east (d=1) or south (d=2) neighbour. */
+function drawMouseHole(ctx: CanvasRenderingContext2D, x: number, y: number, d: 1 | 2, s: number) {
+  // Logical coordinates (the board layer flips them on wide screens).
+  const cx = d === 1 ? (x + 1) * s : (x + 0.5) * s;
+  const cy = d === 1 ? (y + 0.5) * s : (y + 1) * s;
+  const along = s * 0.24; // half-length along the wall
+  const across = s * 0.13;
+  const [rx, ry] = d === 1 ? [across, along] : [along, across];
+  ctx.fillStyle = '#8a6a4a';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx + s * 0.05, ry + s * 0.05, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.globalAlpha = 1;
   ctx.fillStyle = '#0d0a12';
-  arch(s * 0.07);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
 }
 

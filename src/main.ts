@@ -14,6 +14,8 @@ const hudLives = document.getElementById('hud-lives')!;
 const hudScore = document.getElementById('hud-score')!;
 
 let settings: Settings = loadSettings();
+/** Mouse or trackpad, as opposed to a touch screen. */
+const isComputer = matchMedia('(pointer: fine) and (hover: hover)').matches;
 let game: Game | null = null;
 let paused = true;
 let cssW = 0;
@@ -56,13 +58,16 @@ function showMenu() {
   paused = true;
   showOverlay(`
     <h1>Cat<span>-chy</span></h1>
-    <p>Get the mouse to the flag. Hide in mouse holes: cats can't get in.</p>
+    <p>Get the mouse to the flag. Mouse holes let you pop through walls, but cats can't follow.</p>
     <button class="btn" data-act="play">Play</button>
     <button class="btn secondary" data-act="daily">Daily Maze</button>
     <div class="settings">
       ${seg('Cats', 'cats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']])}
       ${seg('Cat speed', 'speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']])}
-      ${seg('Maze size', 'size', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']])}
+      ${seg('Maze size', 'size', [
+        ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large'],
+        ...(isComputer ? [['fit', 'Fit screen'] as [string, string]] : []),
+      ])}
       ${seg('Fog of war', 'fog', [[false, 'Off'], [true, 'On']])}
     </div>
     <div class="legend">
@@ -100,7 +105,9 @@ function showGameOver(g: Game) {
 }
 
 function start(daily: boolean) {
-  game = newGame(settings, daily);
+  // 'Fit screen' is a computer option; elsewhere fall back to Large.
+  const s = settings.size === 'fit' && !isComputer ? { ...settings, size: 'large' as const } : settings;
+  game = newGame(s, daily, { w: cssW, h: cssH });
   paused = false;
   hideOverlay();
 }

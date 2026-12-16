@@ -1,8 +1,8 @@
 import {
-  type Dir, type Maze, ALL_DIRS, DX, DY, canMove, distanceMap, generateMaze, idx, opposite,
+  type Dir, type Maze, ALL_DIRS, DIR_BIT, DX, DY, canMove, distanceMap, generateMaze, hasWall, idx, inBounds, opposite,
 } from './maze';
 import { type Rng, hashString, mulberry32, pick, randInt } from './rng';
-import { CAT_SPEED, MAZE_SIZES, type Settings } from './settings';
+import { CAT_SPEED, MAZE_SIZES, type Settings, fitMazeSize } from './settings';
 
 export const MOUSE_SPEED = 5; // cells per second
 const CATNIP_DURATION = 5;
@@ -37,6 +37,8 @@ export type Phase = 'ready' | 'playing' | 'caught' | 'levelClear' | 'gameOver';
 
 export interface Game {
   settings: Settings;
+  /** Window size in CSS pixels, for 'fit' mazes. */
+  fit?: { w: number; h: number };
   daily: boolean;
   baseSeed: number;
   rng: Rng;
@@ -50,8 +52,8 @@ export interface Game {
   cats: Cat[];
   cheese: Set<number>;
   catnip: number | null;
-  /** Mouse holes: cats can't enter, and lose the mouse's scent while it's inside. */
-  holes: Uint8Array;
+  /** Per-cell wall bitmask (like maze.walls) of mouse holes: walls only the mouse can pass. */
+  mouseHoles: Uint8Array;
   dizzyUntil: number;
   seen: Uint8Array;
   phase: Phase;
@@ -92,10 +94,10 @@ export function todaySeed(): number {
   return hashString(`catchy-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`);
 }
 
-export function newGame(settings: Settings, daily = false): Game {
+export function newGame(settings: Settings, daily = false, fit?: { w: number; h: number }): Game {
   const baseSeed = daily ? todaySeed() : (Math.random() * 2 ** 32) >>> 0;
   const g = {
-    settings, daily, baseSeed, level: 1, lives: 3, score: 0, events: [],
+    settings, daily, fit, baseSeed, level: 1, lives: 3, score: 0, events: [],
   } as unknown as Game;
   startLevel(g);
   return g;
@@ -105,7 +107,8 @@ export function startLevel(g: Game) {
   // Daily runs use fixed settings so everyone plays the same mazes.
   const s = g.daily ? { cats: 2, speed: 'normal' as const, size: 'medium' as const, fog: g.settings.fog } : g.settings;
   g.rng = mulberry32(g.baseSeed + g.level * 7919);
-  const [cols, rows] = MAZE_SIZES[s.size];
+  const [cols, rows] =
+    s.size !== 'fit' ? MAZE_SIZES[s.size] : g.fit ? fitMazeSize(g.fit.w, g.fit.h) : MAZE_SIZES.large;
   g.maze = generateMaze(cols, rows, g.rng);
   g.exit = { x: cols - 1, y: rows - 1 };
   g.mouse = mover(0, 0, MOUSE_SPEED);
@@ -117,11 +120,11 @@ export function startLevel(g: Game) {
   const fromStart = distanceMap(g.maze, 0, 0);
   const maxD = Math.max(...fromStart);
   const exitIdx = idx(g.maze, g.exit.x, g.exit.y);
-  g.holes = placeHoles(g, fromStart, exitIdx);
+  g.mouseHoles = placeMouseHoles(g);
 
   // Cats spawn far from the mouse.
   const far: number[] = [];
-  fromStart.forEach((d, i) => { if (d >= maxD * 0.55 && i !== exitIdx && !g.holes[i]) far.push(i); });
+  fromStart.forEach((d, i) => { if (d >= maxD * 0.55 && i !== exitIdx) far.push(i); });
   const catCount = Math.min(6, s.cats + Math.floor((g.level - 1) / 2));
   const speedFactor = Math.min(0.95, CAT_SPEED[s.speed] + (g.level - 1) * 0.02);
   g.cats = [];
@@ -140,7 +143,7 @@ export function startLevel(g: Game) {
   // Cheese sprinkled around; one catnip.
   g.cheese = new Set();
   const free: number[] = [];
-  fromStart.forEach((d, i) => { if (d > 2 && i !== exitIdx && !g.holes[i]) free.push(i); });
+  fromStart.forEach((d, i) => { if (d > 2 && i !== exitIdx) free.push(i); });
   const cheeseCount = Math.round((cols * rows) / 22);
   for (let i = 0; i < cheeseCount && free.length; i++) {
     g.cheese.add(free.splice(randInt(g.rng, free.length), 1)[0]);
@@ -151,42 +154,39 @@ export function startLevel(g: Game) {
 }
 
 /**
- * The mouse's home (start cell) is a hole, plus a few more spread around the
- * maze, preferring dead ends so they never cut off a corridor for the cats.
+ * Mouse holes are gaps in walls that only the mouse fits through. They go in
+ * walls where they make a real shortcut (the long way round is much longer),
+ * spread out across the maze.
  */
-function placeHoles(g: Game, fromStart: Int16Array, exitIdx: number): Uint8Array {
+function placeMouseHoles(g: Game): Uint8Array {
   const m = g.maze;
-  const holes = new Uint8Array(m.cols * m.rows);
-  holes[0] = 1;
-  const want = Math.max(2, Math.round((m.cols * m.rows) / 60));
-  const isDeadEnd = (i: number) => {
-    const x = i % m.cols;
-    const y = (i - x) / m.cols;
-    return ALL_DIRS.filter((d) => canMove(m, x, y, d)).length === 1;
-  };
-  const candidates: number[] = [];
-  fromStart.forEach((d, i) => { if (d >= 4 && i !== exitIdx && isDeadEnd(i)) candidates.push(i); });
-  const chosen = [0];
-  const cellDist = (a: number, b: number) =>
-    Math.abs((a % m.cols) - (b % m.cols)) + Math.abs(Math.floor(a / m.cols) - Math.floor(b / m.cols));
-  for (let n = 0; n < want && candidates.length; n++) {
-    // Farthest-point sampling, with a little randomness, to spread holes out.
-    let best = -1;
-    let bestScore = -1;
-    for (const c of candidates) {
-      const score = Math.min(...chosen.map((h) => cellDist(c, h))) + g.rng() * 2;
-      if (score > bestScore) { bestScore = score; best = c; }
-    }
-    chosen.push(best);
-    holes[best] = 1;
-    candidates.splice(candidates.indexOf(best), 1);
+  const doors = new Uint8Array(m.cols * m.rows);
+  const want = Math.max(3, Math.round((m.cols * m.rows) / 45));
+  const placed: { x: number; y: number }[] = [];
+  for (let tries = 0; tries < 400 && placed.length < want; tries++) {
+    const x = randInt(g.rng, m.cols);
+    const y = randInt(g.rng, m.rows);
+    const d: Dir = g.rng() < 0.5 ? 1 : 2; // east or south wall
+    const nx = x + DX[d];
+    const ny = y + DY[d];
+    if (nx >= m.cols || ny >= m.rows || !hasWall(m, x, y, d)) continue;
+    if (doors[idx(m, x, y)]) continue;
+    const mid = { x: x + DX[d] / 2, y: y + DY[d] / 2 };
+    if (placed.some((p) => Math.abs(p.x - mid.x) + Math.abs(p.y - mid.y) < 4)) continue;
+    if (distanceMap(m, x, y)[idx(m, nx, ny)] < 8) continue; // not worth a shortcut
+    doors[idx(m, x, y)] |= DIR_BIT[d];
+    doors[idx(m, nx, ny)] |= DIR_BIT[opposite(d)];
+    placed.push(mid);
   }
-  return holes;
+  return doors;
 }
 
-export function inHole(g: Game): boolean {
-  const c = nearestCell(g.mouse);
-  return g.holes[idx(g.maze, c.x, c.y)] === 1;
+/** The mouse can use open passages and mouse holes; cats only open passages. */
+export function mouseCanMove(g: Game, x: number, y: number, d: Dir): boolean {
+  if (canMove(g.maze, x, y, d)) return true;
+  const nx = x + DX[d];
+  const ny = y + DY[d];
+  return inBounds(g.maze, nx, ny) && (g.mouseHoles[idx(g.maze, x, y)] & DIR_BIT[d]) !== 0;
 }
 
 function resetPositions(g: Game) {
@@ -262,10 +262,10 @@ function mouseArrive(g: Game) {
     setPhase(g, 'levelClear');
     return;
   }
-  if (g.queued !== null && canMove(mz, m.x, m.y, g.queued)) {
+  if (g.queued !== null && mouseCanMove(g, m.x, m.y, g.queued)) {
     head(m, g.queued);
     g.queued = null;
-  } else if (m.dir !== null && canMove(mz, m.x, m.y, m.dir)) {
+  } else if (m.dir !== null && mouseCanMove(g, m.x, m.y, m.dir)) {
     head(m, m.dir);
   } else {
     stop(m);
@@ -273,7 +273,6 @@ function mouseArrive(g: Game) {
 }
 
 function catTarget(g: Game, cat: Cat, mouseDist: Int16Array): { x: number; y: number } | null {
-  if (inHole(g)) return null; // safe: the cats lose the scent
   const mc = nearestCell(g.mouse);
   const here = idx(g.maze, cat.x, cat.y);
   switch (cat.kind) {
@@ -288,7 +287,7 @@ function catTarget(g: Game, cat: Cat, mouseDist: Int16Array): { x: number; y: nu
       let { x, y } = mc;
       const d = g.mouse.dir;
       if (d === null) return mc;
-      for (let i = 0; i < 4 && canMove(g.maze, x, y, d); i++) {
+      for (let i = 0; i < 4 && mouseCanMove(g, x, y, d); i++) {
         x += DX[d];
         y += DY[d];
       }
@@ -301,8 +300,7 @@ function catArrive(g: Game, cat: Cat, distCache: Map<number, Int16Array>, mouseD
   if (g.roundTime < cat.releaseAt) return;
   const mz = g.maze;
   const back = cat.dir === null ? null : opposite(cat.dir);
-  const open = (d: Dir) => canMove(mz, cat.x, cat.y, d) && !g.holes[idx(mz, cat.x + DX[d], cat.y + DY[d])];
-  let opts = ALL_DIRS.filter((d) => open(d) && d !== back);
+  let opts = ALL_DIRS.filter((d) => canMove(mz, cat.x, cat.y, d) && d !== back);
   if (!opts.length && back !== null) opts = [back];
   if (!opts.length) return;
 
@@ -315,7 +313,7 @@ function catArrive(g: Game, cat: Cat, distCache: Map<number, Int16Array>, mouseD
   const key = idx(mz, target.x, target.y);
   let dist = distCache.get(key);
   if (!dist) {
-    dist = distanceMap(mz, target.x, target.y, g.holes);
+    dist = distanceMap(mz, target.x, target.y);
     distCache.set(key, dist);
   }
   let best = Infinity;
@@ -395,7 +393,7 @@ export function update(g: Game, dt: number) {
   updateSeen(g);
 
   const mc = nearestCell(g.mouse);
-  const mouseDist = distanceMap(g.maze, mc.x, mc.y, g.holes);
+  const mouseDist = distanceMap(g.maze, mc.x, mc.y);
   const cache = new Map<number, Int16Array>([[idx(g.maze, mc.x, mc.y), mouseDist]]);
   const catMul = isDizzy(g) ? 0.55 : 1;
   for (const cat of g.cats) {
@@ -403,7 +401,6 @@ export function update(g: Game, dt: number) {
     advance(cat, dt, mul, () => catArrive(g, cat, cache, mouseDist));
   }
 
-  if (inHole(g)) return;
   const mp = moverPos(g.mouse);
   for (const cat of g.cats) {
     const cp = moverPos(cat);
