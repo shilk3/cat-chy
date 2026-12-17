@@ -94,14 +94,39 @@ function showMenu() {
       ${seg('Show catnip', 'hideCatnip', [[false, 'Always'], [true, 'When close']])}
       ${seg('Show cats', 'hideCats', [[false, 'Always'], [true, 'When close']])}
     </div>
-    <div class="legend">
-      <span><i style="background:${CAT_COLORS.chaser}"></i>Chaser</span>
-      <span><i style="background:${CAT_COLORS.prowler}"></i>Prowler</span>
-      <span><i style="background:${CAT_COLORS.ambusher}"></i>Ambusher</span>
-      <span><i style="background:#7bd389"></i>Catnip</span>
+    <div class="guide">
+      <h3>Meet the cats</h3>
+      <div class="guide-row">${catIcon(CAT_COLORS.chaser)}<p><b>Chaser</b> (orange) always runs straight at you by the shortest way.</p></div>
+      <div class="guide-row">${catIcon(CAT_COLORS.prowler)}<p><b>Prowler</b> (purple) wanders about until it sniffs you out from a few steps away, then gives chase.</p></div>
+      <div class="guide-row">${catIcon(CAT_COLORS.ambusher)}<p><b>Ambusher</b> (blue) tries to get ahead of you and cut you off. Up close, it chases you directly.</p></div>
+      <p class="guide-note">Cats join in one at a time at the start of each level, and every two levels another cat comes along.</p>
+      <h3>Catnip</h3>
+      <div class="guide-row">${catnipIcon()}<p>Grab the green catnip and every cat goes dizzy for 5 seconds: they wobble, slow right down and can’t catch you. Worth 25 points.</p></div>
+      <h3>Points</h3>
+      <p class="guide-note">Cheese 10 · Catnip 25 · Flag 100, plus a bonus for getting there fast.</p>
     </div>
     <p style="margin-top:14px;font-size:13px">Best: ${loadBest()} · ${isComputer ? 'Arrow keys' : 'Touch anywhere for a thumb stick'}: flick to step, hold to run</p>
   `);
+}
+
+/** Little pictures for the guide, drawn like the cats and catnip in the maze. */
+function catIcon(color: string) {
+  return `<svg class="guide-icon" viewBox="-20 -22 40 40" aria-hidden="true">
+    <path d="M-15 -3 L-13 -19 L-4 -12 Z M15 -3 L13 -19 L4 -12 Z" fill="${color}"/>
+    <circle r="14.5" fill="${color}"/>
+    <ellipse cx="-6" cy="-2" rx="3" ry="3.8" fill="#fff6b0"/><ellipse cx="6" cy="-2" rx="3" ry="3.8" fill="#fff6b0"/>
+    <ellipse cx="-6" cy="-2" rx="0.9" ry="3" fill="#111"/><ellipse cx="6" cy="-2" rx="0.9" ry="3" fill="#111"/>
+    <path d="M-1.7 4.3 H1.7 L0 6.5 Z" fill="#ff9fb5"/>
+  </svg>`;
+}
+
+function catnipIcon() {
+  const leaf = (a: number) => `<ellipse cx="${Math.cos(a) * 6}" cy="${Math.sin(a) * 6}" rx="6" ry="3"
+    transform="rotate(${(a * 180) / Math.PI} ${Math.cos(a) * 6} ${Math.sin(a) * 6})" fill="#7bd389"/>`;
+  return `<svg class="guide-icon" viewBox="-16 -16 32 32" aria-hidden="true">
+    ${[0, 1, 2].map((i) => leaf(-Math.PI / 2 + (i * 2 * Math.PI) / 3)).join('')}
+    <circle r="2.4" fill="#3c8d52"/>
+  </svg>`;
 }
 
 function showPause() {
