@@ -121,7 +121,7 @@ export function dailySeed(key: string): number {
 /** Personal display choices the Daily Maze keeps; everything else is fixed. */
 type Display = 'fog' | 'hideCheese' | 'hideCatnip' | 'hideCats';
 /** Settings every Daily Maze uses, so everyone plays the same maze. */
-const DAILY: Omit<Settings, Display> = { cats: 2, speed: 'normal', size: 'medium', holes: true, jumpCats: false, jumpFreq: 'sometimes' };
+const DAILY: Omit<Settings, Display> = { cats: 2, speed: 'normal', size: 'medium', holes: 'some', jumpCats: false, jumpFreq: 'sometimes' };
 
 export function newGame(
   settings: Settings, daily = false, fit?: { w: number; h: number }, day: string = dailyKey(),
@@ -154,7 +154,7 @@ export function startLevel(g: Game) {
   const maxD = Math.max(...fromStart);
   const exitIdx = idx(g.maze, g.exit.x, g.exit.y);
   g.mouseHoles = placeMouseHoles(g); // always placed, so the rest of the layout stays the same
-  if (!s.holes) g.mouseHoles.fill(0);
+  if (s.holes === 'off') g.mouseHoles.fill(0);
 
   // Cats spawn far from the mouse.
   const far: number[] = [];
@@ -185,6 +185,11 @@ export function startLevel(g: Game) {
   }
   g.catnip = free.length ? free.splice(randInt(g.rng, free.length), 1)[0] : null;
 
+  // 'Lots' adds extra holes last, so everything else is laid out exactly as with 'Some'.
+  if (s.holes === 'lots') {
+    addMouseHoles(g, g.mouseHoles, Math.round(countHoles(g.mouseHoles) * 1.5) + 3, 3, 5);
+  }
+
   setPhase(g, 'ready');
 }
 
@@ -196,9 +201,32 @@ export function startLevel(g: Game) {
 function placeMouseHoles(g: Game): Uint8Array {
   const m = g.maze;
   const doors = new Uint8Array(m.cols * m.rows);
-  const want = Math.max(3, Math.round((m.cols * m.rows) / 45));
+  addMouseHoles(g, doors, Math.max(3, Math.round((m.cols * m.rows) / 45)), 4, 8);
+  return doors;
+}
+
+/** Number of holes in a hole mask (each hole is marked on the cells either side). */
+function countHoles(doors: Uint8Array): number {
+  let bits = 0;
+  for (const b of doors) for (let v = b; v; v &= v - 1) bits++;
+  return bits / 2;
+}
+
+/**
+ * Adds up to `want` holes at least `minGap` apart (by their middles, counting
+ * holes already there), each saving at least `minSaving` steps.
+ */
+function addMouseHoles(g: Game, doors: Uint8Array, want: number, minGap: number, minSaving: number) {
+  const m = g.maze;
   const placed: { x: number; y: number }[] = [];
-  for (let tries = 0; tries < 400 && placed.length < want; tries++) {
+  for (let y = 0; y < m.rows; y++) {
+    for (let x = 0; x < m.cols; x++) {
+      if (doors[idx(m, x, y)] & DIR_BIT[1]) placed.push({ x: x + 0.5, y });
+      if (doors[idx(m, x, y)] & DIR_BIT[2]) placed.push({ x, y: y + 0.5 });
+    }
+  }
+  let added = 0;
+  for (let tries = 0; tries < 400 && added < want; tries++) {
     const x = randInt(g.rng, m.cols);
     const y = randInt(g.rng, m.rows);
     const d: Dir = g.rng() < 0.5 ? 1 : 2; // east or south wall
@@ -207,13 +235,13 @@ function placeMouseHoles(g: Game): Uint8Array {
     if (nx >= m.cols || ny >= m.rows || !hasWall(m, x, y, d)) continue;
     if (doors[idx(m, x, y)]) continue;
     const mid = { x: x + DX[d] / 2, y: y + DY[d] / 2 };
-    if (placed.some((p) => Math.abs(p.x - mid.x) + Math.abs(p.y - mid.y) < 4)) continue;
-    if (distanceMap(m, x, y)[idx(m, nx, ny)] < 8) continue; // not worth a shortcut
+    if (placed.some((p) => Math.abs(p.x - mid.x) + Math.abs(p.y - mid.y) < minGap)) continue;
+    if (distanceMap(m, x, y)[idx(m, nx, ny)] < minSaving) continue; // not worth a shortcut
     doors[idx(m, x, y)] |= DIR_BIT[d];
     doors[idx(m, nx, ny)] |= DIR_BIT[opposite(d)];
     placed.push(mid);
+    added++;
   }
-  return doors;
 }
 
 /** The mouse can use open passages and mouse holes; cats only open passages. */

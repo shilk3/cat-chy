@@ -163,7 +163,7 @@ describe('classic fog', () => {
 
 describe('daily maze', () => {
   it('is one maze with unlimited retries and a fixed layout per day', () => {
-    const g = newGame({ ...DEFAULT_SETTINGS, holes: false, cats: 4 }, true, undefined, '2026-12-16');
+    const g = newGame({ ...DEFAULT_SETTINGS, holes: 'off', cats: 4 }, true, undefined, '2026-12-16');
     const h = newGame(DEFAULT_SETTINGS, true, undefined, '2026-12-16');
     expect(g.mouseHoles).toEqual(h.mouseHoles); // daily ignores the holes switch
     expect(g.cats.length).toBe(h.cats.length);
@@ -192,9 +192,25 @@ describe('daily maze', () => {
     expect(ms).toBeLessThan(60000);
   });
 
-  it('honours the mouse holes switch in regular games', () => {
-    const off = newGame({ ...DEFAULT_SETTINGS, holes: false });
+  it('honours the mouse holes setting in regular games', () => {
+    const off = newGame({ ...DEFAULT_SETTINGS, holes: 'off' });
     expect(off.mouseHoles.every((b) => b === 0)).toBe(true);
+  });
+
+  it("'Lots' gives many more holes than 'Some', all still walls cats can't pass", () => {
+    let some = 0;
+    let lots = 0;
+    for (let i = 0; i < 10; i++) {
+      some += holes(newGame({ ...DEFAULT_SETTINGS, holes: 'some' })).length;
+      const g = newGame({ ...DEFAULT_SETTINGS, holes: 'lots' });
+      const hs = holes(g);
+      lots += hs.length;
+      for (const { x, y, d } of hs) {
+        expect(canMove(g.maze, x, y, d)).toBe(false);
+        expect(mouseCanMove(g, x, y, d)).toBe(true);
+      }
+    }
+    expect(lots).toBeGreaterThan(some * 1.8);
   });
 });
 
@@ -233,7 +249,7 @@ describe('daily maze points', () => {
 describe('jumping cats', () => {
   /** Plays a level with the mouse parked at the start, recording every leap. */
   function watch(jumpCats: boolean, jumpFreq: 'rare' | 'sometimes' | 'often' = 'often', seconds = 40) {
-    const g = newGame({ ...DEFAULT_SETTINGS, cats: 3, size: 'large', holes: false, jumpCats, jumpFreq });
+    const g = newGame({ ...DEFAULT_SETTINGS, cats: 3, size: 'large', holes: 'off', jumpCats, jumpFreq });
     const leaps: number[] = []; // steps from the mouse to each landing spot, at take-off
     const wasCrouching = new Set<object>();
     for (let i = 0; i < 60 * seconds && g.phase !== 'caught'; i++) {

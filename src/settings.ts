@@ -8,6 +8,8 @@ export type Size = 'small' | 'medium' | 'large' | 'fit';
  * only spaces the mouse has walked through (with their walls) are revealed.
  */
 export type Fog = 'off' | 'spotlight' | 'classic';
+/** Mouse holes: none, the usual few, or lots (handy against a fast Chaser). */
+export type Holes = 'off' | 'some' | 'lots';
 /** How often jumping cats jump. */
 export type JumpFreq = 'rare' | 'sometimes' | 'often';
 
@@ -17,7 +19,7 @@ export interface Settings {
   size: Size;
   fog: Fog;
   /** Mouse holes: gaps in walls only the mouse fits through. */
-  holes: boolean;
+  holes: Holes;
   /** Hide each of these until it's within one square of the mouse. */
   hideCheese: boolean;
   hideCatnip: boolean;
@@ -27,7 +29,7 @@ export interface Settings {
   jumpFreq: JumpFreq;
 }
 
-export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'spotlight', holes: true, hideCheese: false, hideCatnip: false, hideCats: false, jumpCats: false, jumpFreq: 'sometimes' };
+export const DEFAULT_SETTINGS: Settings = { cats: 2, speed: 'normal', size: 'medium', fog: 'spotlight', holes: 'some', hideCheese: false, hideCatnip: false, hideCats: false, jumpCats: false, jumpFreq: 'sometimes' };
 
 /** Average seconds between a jumping cat's jumps. */
 export const JUMP_EVERY: Record<JumpFreq, number> = { rare: 20, sometimes: 12, often: 6 };
@@ -64,7 +66,18 @@ const V2_SPEED: Record<string, Speed> = {
 };
 const BEST_KEY = 'catchy.best.v1';
 
+/** Holes used to be on/off. */
+function upgrade(s: Settings): Settings {
+  const holes = s.holes as unknown;
+  return { ...s, holes: holes === true ? 'some' : holes === false ? 'off' : s.holes };
+}
+
 export function loadSettings(): Settings {
+  const s = loadSaved();
+  return upgrade(s);
+}
+
+function loadSaved(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {

@@ -85,7 +85,7 @@ function showMenu() {
         ...(isComputer ? [['fit', 'Fit screen'] as [string, string]] : []),
       ])}
       ${seg('Fog of war', 'fog', [['off', 'Off'], ['spotlight', 'Spotlight'], ['classic', 'Classic']])}
-      ${seg('Mouse holes', 'holes', [[true, 'On'], [false, 'Off']])}
+      ${seg('Mouse holes', 'holes', [['off', 'Off'], ['some', 'Some'], ['lots', 'Lots']])}
       ${seg('Jumping cats', 'jumpCats', [[false, 'Off'], [true, 'On']])}
       <div id="jump-freq" ${settings.jumpCats ? '' : 'hidden'}>
         ${seg('How often cats jump', 'jumpFreq', [['rare', 'Rarely'], ['sometimes', 'Sometimes'], ['often', 'Often']])}

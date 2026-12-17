@@ -49,3 +49,14 @@ describe('points leaderboard rules', () => {
     expect(fasterSpeed('fastest')).toBe('fastest');
   });
 });
+
+describe('mouse holes setting', () => {
+  it('upgrades the old on/off switch', () => {
+    store.set('catchy.settings.v3', JSON.stringify({ ...DEFAULT_SETTINGS, holes: true }));
+    expect(loadSettings().holes).toBe('some');
+    store.set('catchy.settings.v3', JSON.stringify({ ...DEFAULT_SETTINGS, holes: false }));
+    expect(loadSettings().holes).toBe('off');
+    store.set('catchy.settings.v3', JSON.stringify({ ...DEFAULT_SETTINGS, holes: 'lots' }));
+    expect(loadSettings().holes).toBe('lots');
+  });
+});
